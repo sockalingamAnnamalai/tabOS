@@ -23,7 +23,9 @@ chk "vmlinuz present" test -s /usr/lib/modules/$k/vmlinuz
 chk "initramfs present" test -s /usr/lib/modules/$k/initramfs.img
 cfg=/usr/lib/modules/$k/config
 chk "kernel: binder IPC (C or Rust)" grep -Eq '^CONFIG_ANDROID_BINDER_IPC(_RUST)?=y' "$cfg"
-chk "kernel: binderfs" grep -q '^CONFIG_ANDROID_BINDERFS=y' "$cfg"
+# Kernel 7.x removed CONFIG_ANDROID_BINDERFS: the Rust binder driver always
+# includes binderfs. Older kernels need the explicit option.
+chk "kernel: binderfs" sh -c "grep -q '^CONFIG_ANDROID_BINDERFS=y' '$cfg' || { grep -q '^CONFIG_ANDROID_BINDER_IPC_RUST=y' '$cfg' && ! grep -q 'CONFIG_ANDROID_BINDERFS' '$cfg'; }"
 chk "kernel: nftables" grep -Eq '^CONFIG_NF_TABLES=(y|m)' "$cfg"
 chk "kernel: zram" grep -Eq '^CONFIG_ZRAM=(y|m)' "$cfg"
 chk "kernel: zstd" grep -Eq '^CONFIG_CRYPTO_ZSTD=(y|m)' "$cfg"

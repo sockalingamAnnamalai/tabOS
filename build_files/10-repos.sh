@@ -10,7 +10,12 @@ SURFACE_KEY_URL="https://raw.githubusercontent.com/linux-surface/linux-surface/m
 
 log "Fetching linux-surface signing key"
 curl --fail --silent --show-error --location --retry 3 -o /tmp/surface.asc "$SURFACE_KEY_URL"
-got=$(gpg --quiet --with-colons --show-keys /tmp/surface.asc 2>/dev/null | awk -F: '/^fpr:/ {print $10; exit}')
+command -v gpg >/dev/null || die "gpg is not available in the base image"
+GNUPGHOME=$(mktemp -d); export GNUPGHOME
+keyinfo=$(gpg --batch --quiet --with-colons --import-options show-only --import /tmp/surface.asc 2>&1) \
+    || die "gpg could not read the linux-surface key: $keyinfo"
+got=$(awk -F: '/^fpr:/ {print $10; exit}' <<<"$keyinfo")
+rm -rf "$GNUPGHOME"; unset GNUPGHOME
 [ "$got" = "$SURFACE_KEY_FPR" ] || die "linux-surface key fingerprint mismatch (got '$got')"
 install -D -m 0644 /tmp/surface.asc /etc/pki/rpm-gpg/RPM-GPG-KEY-linux-surface
 rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-linux-surface

@@ -2,6 +2,8 @@
 # shellcheck shell=bash
 
 set -euo pipefail
+set -E
+trap 'rc=$?; printf "\n!!! [sgo-build] FAILED (exit %s) in %s line %s: %s\n" "$rc" "${BASH_SOURCE[0]##*/}" "$LINENO" "$BASH_COMMAND" >&2' ERR
 
 log() { printf '\n==> [sgo-build] %s\n' "$*"; }
 die() { printf '\n!!! [sgo-build] ERROR: %s\n' "$*" >&2; exit 1; }

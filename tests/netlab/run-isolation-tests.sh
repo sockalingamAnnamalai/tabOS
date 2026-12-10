@@ -152,19 +152,19 @@ if ! A curl -sf --max-time 5 http://9.9.9.9/static/hotspot.txt >/dev/null 2>&1; 
     echo "-- nat_out after attempt:"; T nft list chain inet sgo_android nat_out
     set +e +o pipefail
     for ns in sgo-tablet sgo-router sgo-inet; do
-        ip netns exec $ns nft -f - <<'NFT'
-table inet diagcount {
-  chain pre { type filter hook prerouting priority -400; policy accept;
-    tcp dport 80 ip daddr 9.9.9.9 counter comment "syn-in"
-    tcp sport 80 ip saddr 9.9.9.9 counter comment "reply-in" }
-  chain post { type filter hook postrouting priority 400; policy accept;
-    tcp dport 80 ip daddr 9.9.9.9 counter comment "syn-out"
-    tcp sport 80 ip saddr 9.9.9.9 counter comment "reply-out" }
-}
-NFT
+        ip netns exec $ns nft add table inet diagcount
+        ip netns exec $ns nft 'add chain inet diagcount pre { type filter hook prerouting priority -400; policy accept; }'
+        ip netns exec $ns nft 'add chain inet diagcount post { type filter hook postrouting priority 400; policy accept; }'
+        ip netns exec $ns nft add rule inet diagcount pre tcp dport 80 counter comment '"pre-syn"'
+        ip netns exec $ns nft add rule inet diagcount pre tcp sport 80 counter comment '"pre-reply"'
+        ip netns exec $ns nft add rule inet diagcount post tcp dport 80 counter comment '"post-syn"'
+        ip netns exec $ns nft add rule inet diagcount post tcp sport 80 counter comment '"post-reply"'
     done
+    A nft add table inet diagcount 2>/dev/null; A nft 'add chain inet diagcount pre { type filter hook prerouting priority -400; policy accept; }'
+    A nft add rule inet diagcount pre tcp sport 80 counter comment '"android-reply-in"'
     A curl -sf --max-time 5 http://9.9.9.9/static/hotspot.txt >/dev/null 2>&1; echo "curl exit=$?"
-    for ns in sgo-tablet sgo-router sgo-inet; do echo "-- $ns"; ip netns exec $ns nft list table inet diagcount | grep -E 'counter'; ip netns exec $ns nft delete table inet diagcount; done
+    for ns in sgo-android sgo-tablet sgo-router sgo-inet; do echo "-- $ns"; ip netns exec $ns nft list table inet diagcount 2>&1 | grep -E 'counter|rror'; ip netns exec $ns nft delete table inet diagcount; done
+    echo "-- tablet links:"; T ip -s -br link; T ip neigh
     echo "-- conntrack:"; T cat /proc/net/nf_conntrack 2>/dev/null | grep 9.9.9.9 | head -5
     echo "-- inet ns:"; I ip -br addr; I ip route; I ss -ltn
     T nft insert rule inet sgo_android nat_out ip saddr 192.168.240.0/24 oifname != waydroid0 counter masquerade comment "diag-nomark"

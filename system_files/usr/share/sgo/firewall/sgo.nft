@@ -131,6 +131,6 @@ table inet sgo_android {
 
     chain nat_out {
         type nat hook postrouting priority srcnat; policy accept;
-        ip saddr $ANDROID_NET4 oifname != $ANDROID_IF meta mark $SGO_MARK masquerade comment "sgo-nat: android"
+        ip saddr $ANDROID_NET4 oifname != $ANDROID_IF meta mark $SGO_MARK counter masquerade comment "sgo-nat: android"
     }
 }

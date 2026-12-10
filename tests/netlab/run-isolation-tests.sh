@@ -149,6 +149,18 @@ if ! A curl -sf --max-time 5 http://9.9.9.9/static/hotspot.txt >/dev/null 2>&1; 
     for k in bridge-nf-call-iptables bridge-nf-call-ip6tables; do T sysctl -q -w net.bridge.$k=0 2>/dev/null || true; done
     if A curl -sf --max-time 5 http://9.9.9.9/static/hotspot.txt >/dev/null 2>&1; then echo "DIAG: internet WORKS with bridge-nf-call disabled"; else echo "DIAG: still no internet with bridge-nf-call disabled"; fi
     T nft list chain inet sgo_android classify; T nft list chain inet sgo_host forward
+    echo "-- nat_out after attempt:"; T nft list chain inet sgo_android nat_out
+    echo "-- conntrack:"; T cat /proc/net/nf_conntrack 2>/dev/null | grep 9.9.9.9 | head -5
+    echo "-- nat hooks in tablet ns:"; T nft list hooks 2>/dev/null | sed -n '/postrouting/,/^}/p' | head -20
+    T nft insert rule inet sgo_android nat_out ip saddr 192.168.240.0/24 oifname != waydroid0 counter masquerade comment "diag-nomark"
+    if A curl -sf --max-time 5 http://9.9.9.9/static/hotspot.txt >/dev/null 2>&1; then echo "DIAG: WORKS with masquerade without mark match"; else echo "DIAG: fails even without mark match"; fi
+    T nft list chain inet sgo_android nat_out
+    T nft -a list chain inet sgo_android nat_out | awk '/diag-nomark/{print $NF}' | while read -r h; do T nft delete rule inet sgo_android nat_out handle "$h"; done
+    T nft add table ip diagnat; T nft 'add chain ip diagnat post { type nat hook postrouting priority srcnat - 5; }'
+    T nft add rule ip diagnat post ip saddr 192.168.240.0/24 oifname != waydroid0 counter masquerade
+    if A curl -sf --max-time 5 http://9.9.9.9/static/hotspot.txt >/dev/null 2>&1; then echo "DIAG: WORKS with ip-family nat at srcnat-5"; else echo "DIAG: fails with ip-family nat"; fi
+    T nft list table ip diagnat; T nft delete table ip diagnat
+    echo "-- router/inet counters:"; R ip -s -br link; I ip -s -br link; I ip route
     for k in bridge-nf-call-iptables bridge-nf-call-ip6tables; do T sysctl -q -w net.bridge.$k=1 2>/dev/null || true; done
     echo "---- END DIAGNOSTICS ----"
 fi

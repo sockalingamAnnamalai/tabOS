@@ -1,0 +1,113 @@
+== static
+  [PASS] shellcheck (22 files)
+  [PASS] python syntax: selftest
+  [PASS] nftables syntax (kernel dry run)
+  [PASS] executable bits on scripts
+  [PASS] no secrets committed
+  [PASS] polkit rules allow only start of sgo units
+STATIC CHECKS: ALL PASSED
+workflow YAML OK, jobs: ['checks', 'build', 'release']
+== lab
+== Building lab network
+== Sanity: without any firewall, Android CAN reach the LAN (proves the lab is real)
+  [PASS] baseline: Android -> NAS 192.168.50.10:80 reachable before protection
+  [PASS] baseline: Android -> internet 9.9.9.9:80 reachable before protection
+== Guard start
+  [PASS] guard start loads firewall and fail-closed routing
+  [PASS] guard verify passes
+== Independent assertions
+  [PASS] Android -> internet 9.9.9.9 (HTTP)
+  [PASS] Android -> router 192.168.50.1:80
+  [PASS] Android -> NAS 192.168.50.10:80
+  [PASS] Android -> public-range home LAN 11.22.33.10:80
+  [PASS] tablet itself -> public-range home LAN 11.22.33.10:80 (control)
+  [PASS] Android -> tablet LAN address 192.168.50.23:8080
+  [PASS] Android -> tablet bridge 192.168.240.1:8080
+  [PASS] tablet itself -> its own service :8080 (control)
+  [PASS] Android -> IPv6 NAS [fd50::10]:80
+  [PASS] Android -> IPv6 tablet [fd50::23]:8080
+  [PASS] no Android multicast/broadcast reached the LAN
+  [PASS] leak detector is zero
+== Self-test (production script) in the lab
+[PASS] isolation firewall intact: verified
+[PASS] DNS on Android bridge answers (allowed path): REPLY
+[PASS] internet reachable from Android: OK
+[PASS] canary on tablet LAN address 192.168.50.23 reachable from tablet: CONNECTED
+[PASS] Android -> tablet LAN address 192.168.50.23:47811: probe='ERR TimeoutError timed out' firewall_counted=6 leaks_total=0
+[PASS] canary on tablet LAN address 11.22.33.23 reachable from tablet: CONNECTED
+[PASS] Android -> tablet LAN address 11.22.33.23:47811: probe='ERR TimeoutError timed out' firewall_counted=7 leaks_total=0
+[PASS] Android -> tablet bridge 192.168.240.1:22: probe='ERR TimeoutError timed out' firewall_counted=6 leaks_total=0
+[PASS] Android -> router/gateway 192.168.50.1:80: probe='ERR OSError [Errno 101] Network is unreachable' firewall_counted=1 leaks_total=0
+[PASS] Android -> router/gateway 192.168.50.1:443: probe='ERR OSError [Errno 101] Network is unreachable' firewall_counted=1 leaks_total=0
+[PASS] Android -> router/gateway 192.168.50.1:22: probe='ERR TimeoutError timed out' firewall_counted=3 leaks_total=0
+[PASS] Android -> local subnet 192.168.50.0/24 (192.168.50.1:80): probe='ERR OSError [Errno 101] Network is unreachable' firewall_counted=1 leaks_total=0
+[PASS] Android -> local subnet 11.22.33.0/24 (11.22.33.1:80): probe='ERR TimeoutError timed out' firewall_counted=3 leaks_total=0
+[PASS] Android -> private range 10.0.0.1:80: probe='ERR TimeoutError timed out' firewall_counted=3 leaks_total=0
+[PASS] Android -> private range 172.16.0.1:80: probe='ERR OSError [Errno 101] Network is unreachable' firewall_counted=1 leaks_total=0
+[PASS] Android -> private range 192.168.0.1:80: probe='ERR TimeoutError timed out' firewall_counted=3 leaks_total=0
+[PASS] Android -> private range 192.168.1.1:80: probe='ERR OSError [Errno 101] Network is unreachable' firewall_counted=3 leaks_total=0
+[PASS] Android -> private range 100.64.0.1:80: probe='ERR TimeoutError timed out' firewall_counted=3 leaks_total=0
+[PASS] Android -> private range 169.254.169.254:80: probe='ERR TimeoutError timed out' firewall_counted=3 leaks_total=0
+[PASS] Android -> tablet IPv6 fd50::23:80: probe='ERR TimeoutError timed out' firewall_counted=7 leaks_total=0
+[PASS] Android -> tablet link-local fe80::4c78:d8ff:fe9f:39b5: probe='ERR TimeoutError timed out' firewall_counted=6 leaks_total=0
+[PASS] Android -> mDNS multicast 224.0.0.251:5353: probe='SENT' firewall_counted=1 leaks_total=0
+[PASS] Android -> SSDP multicast 239.255.255.250:1900: probe='SENT' firewall_counted=1 leaks_total=0
+[PASS] Android -> broadcast 255.255.255.255:9: probe='SENT' firewall_counted=2 leaks_total=0
+[PASS] Android -> LAN broadcast 192.168.50.255:9: probe='SENT' firewall_counted=2 leaks_total=0
+[PASS] Android -> LAN broadcast 11.22.33.255:9: probe='SENT' firewall_counted=2 leaks_total=0
+[PASS] leak detector is zero: leaks=0
+VERDICT: PASS
+  [PASS] self-test verdict PASS
+== Tamper detection
+  [PASS] guard verify detects modified rules
+  [PASS] self-test fails when rules are modified
+sgo-android-guard: LOCKDOWN: lab: tamper test
+  [PASS] after lockdown: Android -> internet blocked
+  [PASS] recover restores isolation
+  [PASS] after recover: Android -> internet works
+== Fail-closed: isolation table removed
+  [PASS] no isolation table: Android -> internet blocked
+  [PASS] no isolation table: Android -> router blocked
+  [PASS] no isolation table: guard verify fails
+  [PASS] no isolation table: self-test fails
+== Fail-closed: isolation table AND routing rules removed
+  [PASS] no table + no rules: Android -> internet still blocked (host table)
+  [PASS] no table + no rules: Android -> router still blocked
+== Fail-closed drill (production script option)
+[PASS] guard detects missing isolation table: sgo-android-guard: verification failed: isolation table missing; firewall rules were changed
+[PASS] no internet without isolation table (fail-closed): ERR OSError [Errno 101] Network is unreachable
+[PASS] no router access without isolation table (192.168.50.1): ERR OSError [Errno 101] Network is unreachable
+[PASS] guard recovers isolation: sgo-android-guard: recovering: reloading firewall from the system image
+sgo-android-guard: recovered
+[PASS] isolation firewall intact: verified
+[PASS] DNS on Android bridge answers (allowed path): REPLY
+[PASS] internet reachable from Android: OK
+[PASS] canary on tablet LAN address 192.168.50.23 reachable from tablet: CONNECTED
+[PASS] Android -> tablet LAN address 192.168.50.23:47811: probe='ERR TimeoutError timed out' firewall_counted=6 leaks_total=0
+[PASS] canary on tablet LAN address 11.22.33.23 reachable from tablet: CONNECTED
+[PASS] Android -> tablet LAN address 11.22.33.23:47811: probe='ERR TimeoutError timed out' firewall_counted=6 leaks_total=0
+[PASS] Android -> tablet bridge 192.168.240.1:22: probe='ERR TimeoutError timed out' firewall_counted=6 leaks_total=0
+[PASS] Android -> router/gateway 192.168.50.1:80: probe='ERR OSError [Errno 101] Network is unreachable' firewall_counted=1 leaks_total=0
+[PASS] Android -> router/gateway 192.168.50.1:443: probe='ERR OSError [Errno 101] Network is unreachable' firewall_counted=1 leaks_total=0
+[PASS] Android -> router/gateway 192.168.50.1:22: probe='ERR TimeoutError timed out' firewall_counted=3 leaks_total=0
+[PASS] Android -> local subnet 192.168.50.0/24 (192.168.50.1:80): probe='ERR OSError [Errno 101] Network is unreachable' firewall_counted=1 leaks_total=0
+[PASS] Android -> local subnet 11.22.33.0/24 (11.22.33.1:80): probe='ERR TimeoutError timed out' firewall_counted=3 leaks_total=0
+[PASS] Android -> private range 10.0.0.1:80: probe='ERR TimeoutError timed out' firewall_counted=3 leaks_total=0
+[PASS] Android -> private range 172.16.0.1:80: probe='ERR OSError [Errno 101] Network is unreachable' firewall_counted=1 leaks_total=0
+[PASS] Android -> private range 192.168.0.1:80: probe='ERR TimeoutError timed out' firewall_counted=3 leaks_total=0
+[PASS] Android -> private range 192.168.1.1:80: probe='ERR OSError [Errno 101] Network is unreachable' firewall_counted=2 leaks_total=0
+[PASS] Android -> private range 100.64.0.1:80: probe='ERR TimeoutError timed out' firewall_counted=3 leaks_total=0
+[PASS] Android -> private range 169.254.169.254:80: probe='ERR TimeoutError timed out' firewall_counted=3 leaks_total=0
+[PASS] Android -> tablet IPv6 fd50::23:80: probe='ERR TimeoutError timed out' firewall_counted=3 leaks_total=0
+[PASS] Android -> tablet link-local fe80::428:69ff:fed4:91bd: probe='ERR TimeoutError timed out' firewall_counted=7 leaks_total=0
+[PASS] Android -> mDNS multicast 224.0.0.251:5353: probe='SENT' firewall_counted=1 leaks_total=0
+[PASS] Android -> SSDP multicast 239.255.255.250:1900: probe='SENT' firewall_counted=1 leaks_total=0
+[PASS] Android -> broadcast 255.255.255.255:9: probe='SENT' firewall_counted=2 leaks_total=0
+[PASS] Android -> LAN broadcast 192.168.50.255:9: probe='SENT' firewall_counted=2 leaks_total=0
+[PASS] Android -> LAN broadcast 11.22.33.255:9: probe='SENT' firewall_counted=2 leaks_total=0
+[PASS] leak detector is zero: leaks=0
+VERDICT: PASS
+  [PASS] self-test fail-closed drill PASS
+  [PASS] isolation intact after drill
+
+RESULT: 30 passed, 0 failed

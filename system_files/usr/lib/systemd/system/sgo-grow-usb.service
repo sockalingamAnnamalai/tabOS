@@ -1,0 +1,12 @@
+[Unit]
+Description=Grow the system partition to fill the USB drive (first boot, USB only)
+ConditionPathExists=!/var/lib/sgo/usb-grown
+After=local-fs.target
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/sgo/sgo-grow-usb
+
+[Install]
+WantedBy=multi-user.target

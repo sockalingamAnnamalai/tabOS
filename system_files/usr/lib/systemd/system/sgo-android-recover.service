@@ -1,0 +1,6 @@
+[Unit]
+Description=Restore Android network isolation from the system image
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/sgo/sgo-android-guard recover

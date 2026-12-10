@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Android network security
+Comment=Check or restore Android's network protection
+Exec=sgo-android status
+Icon=security-high
+Categories=System;
+Terminal=false
+Actions=Recover;
+
+[Desktop Action Recover]
+Name=Restore protection
+Exec=sgo-android recover

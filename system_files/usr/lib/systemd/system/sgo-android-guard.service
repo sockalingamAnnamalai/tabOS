@@ -1,0 +1,15 @@
+[Unit]
+Description=Android network isolation guard (fail-closed)
+After=sgo-firewall.service
+Requires=sgo-firewall.service
+Before=network-pre.target waydroid-container.service
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/sgo/sgo-android-guard start
+ExecStop=/usr/libexec/sgo/sgo-android-guard lockdown "guard stopped"
+
+[Install]
+WantedBy=multi-user.target

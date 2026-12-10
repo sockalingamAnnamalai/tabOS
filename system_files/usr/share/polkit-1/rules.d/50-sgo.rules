@@ -1,0 +1,11 @@
+// Let the person at the tablet run ONLY these narrowly scoped system tasks
+// without an admin password (Phase 1 has no admin account by design).
+polkit.addRule(function (action, subject) {
+    if (action.id !== "org.freedesktop.systemd1.manage-units") return;
+    if (!subject.local || !subject.active) return;
+    var allowed = ["sgo-android-setup.service", "sgo-android-selftest.service",
+                   "sgo-android-recover.service", "sgo-diagnostics.service"];
+    if (allowed.indexOf(action.lookup("unit")) >= 0 && action.lookup("verb") === "start") {
+        return polkit.Result.YES;
+    }
+});

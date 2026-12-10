@@ -1,0 +1,8 @@
+[Unit]
+Description=Watch for Android network lockdown
+
+[Path]
+PathChanged=/run/sgo/android-lockdown
+
+[Install]
+WantedBy=default.target

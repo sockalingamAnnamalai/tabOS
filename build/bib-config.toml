@@ -1,0 +1,11 @@
+# bootc-image-builder settings for the USB disk image.
+# 14 GiB fits any 16 GB or larger USB stick; on first boot the system
+# partition grows to fill the stick (sgo-grow-usb.service, USB only).
+
+[[customizations.filesystem]]
+mountpoint = "/"
+minsize = "14 GiB"
+
+# Phase 1 user: logged in automatically, no password, NOT an administrator.
+[[customizations.user]]
+name = "tablet"

@@ -1,0 +1,26 @@
+#!/usr/bin/bash
+# First boot: grow the system partition to fill the USB drive.
+# SAFETY: acts only if the root filesystem lives on a USB-attached disk.
+set -euo pipefail
+mark=/var/lib/sgo/usb-grown
+mkdir -p /var/lib/sgo
+
+src=$(findmnt -nvo SOURCE /sysroot 2>/dev/null || findmnt -nvo SOURCE /)
+part=$(readlink -f "$src")
+disk_name=$(lsblk -no PKNAME "$part" | head -n1)
+[ -n "$disk_name" ] || { echo "cannot determine root disk for $part; not growing"; exit 0; }
+tran=$(lsblk -dno TRAN "/dev/$disk_name" | tr -d ' ')
+case "$disk_name" in mmcblk*|nvme*) echo "root is on internal storage ($disk_name): refusing"; exit 0 ;; esac
+[ "$tran" = "usb" ] || { echo "root disk $disk_name is not USB (transport '$tran'): refusing"; exit 0; }
+
+partnum=$(cat "/sys/class/block/$(basename "$part")/partition")
+echo "growing /dev/$disk_name partition $partnum (USB)"
+growpart "/dev/$disk_name" "$partnum" || [ $? -eq 1 ]   # exit 1 = already maximal
+fstype=$(findmnt -nvo FSTYPE /sysroot 2>/dev/null || findmnt -nvo FSTYPE /)
+case "$fstype" in
+    btrfs) btrfs filesystem resize max /sysroot 2>/dev/null || btrfs filesystem resize max / ;;
+    xfs) xfs_growfs /sysroot 2>/dev/null || xfs_growfs / ;;
+    ext4) resize2fs "$part" ;;
+esac
+touch "$mark"
+echo "done"

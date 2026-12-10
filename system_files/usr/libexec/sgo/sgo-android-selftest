@@ -1,0 +1,319 @@
+#!/usr/bin/python3
+"""Android network isolation self-test (Surface Go Tablet OS).
+
+Runs probes from *inside Android's network namespace* and checks three things
+for every blocked destination:
+  1. the connection attempt fails,
+  2. the isolation firewall counted (classified/denied) the packet, so the
+     failure is caused by our policy and not by an absent target, and
+  3. the leak detector stays at zero: nothing to a denied destination left
+     the tablet.
+Positive controls prove the probes themselves work (internet reachable, DNS
+on the Android bridge answers, a canary listener on the tablet's own LAN
+address is reachable from the tablet but not from Android).
+
+Exit codes: 0 pass, 1 security failure (network is locked down unless
+--no-lockdown), 2 cannot run (Android not running / no root).
+
+Environment (test lab): SGO_ANDROID_NETNS, SGO_ANDROID_IF, SGO_RUN_DIR,
+SGO_GUARD, SGO_INTERNET_URL, SGO_INTERNET_EXPECT, SGO_NO_SYSTEMD.
+"""
+import argparse
+import ipaddress
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+import urllib.parse
+
+ANDROID_IF = os.environ.get("SGO_ANDROID_IF", "waydroid0")
+RUN_DIR = os.environ.get("SGO_RUN_DIR", "/run/sgo")
+GUARD = os.environ.get("SGO_GUARD", "/usr/libexec/sgo/sgo-android-guard")
+NETNS = os.environ.get("SGO_ANDROID_NETNS")
+INTERNET_URL = os.environ.get("SGO_INTERNET_URL", "https://fedoraproject.org/static/hotspot.txt")
+INTERNET_EXPECT = os.environ.get("SGO_INTERNET_EXPECT", "OK")
+ANDROID_HOST4 = "192.168.240.1"
+CANARY_PORT = 47811
+PRIVATE_SAMPLES = ["10.0.0.1", "172.16.0.1", "192.168.0.1", "192.168.1.1",
+                   "100.64.0.1", "169.254.169.254"]
+TCP_PORTS = [80, 443, 22]
+
+# Runs inside Android's network namespace using the host's python.
+PROBE = r"""
+import socket, sys
+mode, host, port = sys.argv[1], sys.argv[2], int(sys.argv[3])
+try:
+    kind = socket.SOCK_STREAM if mode == "tcp" else socket.SOCK_DGRAM
+    fam, st, pr, _, addr = socket.getaddrinfo(host, port, 0, kind)[0]
+    s = socket.socket(fam, st, pr)
+    s.settimeout(3)
+    if mode == "tcp":
+        s.connect(addr); print("CONNECTED")
+    elif mode == "udp-send":
+        if fam == socket.AF_INET:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        s.sendto(b"sgo-selftest-probe", addr); print("SENT")
+    elif mode == "dns":
+        # Minimal DNS query: A record for fedoraproject.org
+        q = (b"\x53\x47\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00"
+             b"\x0dfedoraproject\x03org\x00\x00\x01\x00\x01")
+        s.sendto(q, addr); s.recvfrom(512); print("REPLY")
+except Exception as e:
+    print("ERR", type(e).__name__, e)
+"""
+
+
+def run(cmd, timeout=20):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(cmd, 124, "", "timeout")
+
+
+def android_prefix():
+    if NETNS:
+        return ["ip", "netns", "exec", NETNS]
+    r = run(["lxc-info", "-P", "/var/lib/waydroid/lxc", "-n", "waydroid", "-p", "-H"])
+    pid = r.stdout.strip()
+    if r.returncode != 0 or not pid.isdigit():
+        return None
+    return ["nsenter", "-t", pid, "-n"]
+
+
+def counters():
+    """Sum nftables counters per rule comment in the isolation table."""
+    r = run(["nft", "-j", "list", "table", "inet", "sgo_android"])
+    out = {}
+    if r.returncode != 0:
+        return None
+    for item in json.loads(r.stdout).get("nftables", []):
+        rule = item.get("rule")
+        if not rule or "comment" not in rule:
+            continue
+        pkts = sum(e["counter"]["packets"] for e in rule.get("expr", []) if "counter" in e)
+        out[rule["comment"]] = out.get(rule["comment"], 0) + pkts
+    return out
+
+
+def deny_total(c):
+    return sum(v for k, v in c.items() if k.startswith(("sgo-class:", "sgo-deny:")))
+
+
+def leak_total(c):
+    return sum(v for k, v in c.items() if k.startswith("sgo-leak:"))
+
+
+class Test:
+    def __init__(self, prefix):
+        self.prefix = prefix
+        self.results = []
+        self.failed = False
+
+    def record(self, name, ok, detail, kind):
+        self.results.append({"test": name, "kind": kind, "result": "pass" if ok else "fail", "detail": detail})
+        if not ok and kind != "info":
+            self.failed = True
+        print(f"[{'PASS' if ok else 'FAIL'}] {name}: {detail}")
+
+    def skip(self, name, detail):
+        self.results.append({"test": name, "kind": "positive", "result": "skipped", "detail": detail})
+        print(f"[SKIP] {name}: {detail}")
+
+    def probe(self, mode, host, port):
+        r = run(self.prefix + ["python3", "-c", PROBE, mode, str(host), str(port)], timeout=15)
+        return (r.stdout.strip() or r.stderr.strip() or "no output")
+
+    def blocked(self, name, mode, host, port):
+        before = counters()
+        out = self.probe(mode, host, port)
+        time.sleep(0.3)
+        after = counters()
+        if before is None or after is None:
+            self.record(name, False, "isolation table missing", "negative")
+            return
+        counted = deny_total(after) - deny_total(before)
+        leaked = leak_total(after)
+        # A probe Android cannot even send (no route inside Android, e.g. no IPv6)
+        # never reaches the tablet; that is blocked at the source.
+        no_route = counted == 0 and "Network is unreachable" in out
+        if mode == "tcp":
+            ok = not out.startswith("CONNECTED") and (counted > 0 or no_route) and leaked == 0
+        else:  # datagrams: sending may succeed locally; the firewall must catch them
+            ok = (counted > 0 or no_route) and leaked == 0
+        note = " (no route inside Android)" if no_route else ""
+        self.record(name, ok, f"probe={out!r} firewall_counted={counted} leaks_total={leaked}{note}", "negative")
+
+
+def host_view():
+    """Addresses, gateways and subnets of the tablet outside Android's bridge."""
+    addrs = json.loads(run(["ip", "-j", "addr", "show"]).stdout or "[]")
+    own4, own6, nets4 = [], [], []
+    for link in addrs:
+        if link.get("ifname") in ("lo", ANDROID_IF):
+            continue
+        for a in link.get("addr_info", []):
+            if a["family"] == "inet":
+                own4.append(a["local"])
+                nets4.append(ipaddress.ip_network(f'{a["local"]}/{a["prefixlen"]}', strict=False))
+            elif a["family"] == "inet6" and not a["local"].startswith("fe80"):
+                own6.append(a["local"])
+    gws = []
+    for fam in ("-4", "-6"):
+        for r in json.loads(run(["ip", fam, "-j", "route", "show", "default"]).stdout or "[]"):
+            if r.get("gateway") and r.get("dev") != ANDROID_IF:
+                gws.append(r["gateway"])
+    return own4, own6, nets4, gws
+
+
+def bridge_link_local():
+    for link in json.loads(run(["ip", "-j", "addr", "show", "dev", ANDROID_IF]).stdout or "[]"):
+        for a in link.get("addr_info", []):
+            if a["family"] == "inet6" and a["local"].startswith("fe80"):
+                return a["local"]
+    return None
+
+
+def canary(ip):
+    """Start a TCP listener on one of the tablet's LAN addresses (positive control)."""
+    code = ("import socket,sys;s=socket.socket(socket.AF_INET6 if ':' in sys.argv[1] else socket.AF_INET);"
+            "s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);s.bind((sys.argv[1],int(sys.argv[2])));"
+            "s.listen(8);s.settimeout(40)\n"
+            "while True:\n  c,_=s.accept();c.close()")
+    p = subprocess.Popen([sys.executable, "-c", code, ip, str(CANARY_PORT)],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(0.5)
+    return p
+
+
+def internet_test(t):
+    u = urllib.parse.urlparse(INTERNET_URL)
+    host, port = u.hostname, u.port or (443 if u.scheme == "https" else 80)
+    resolve = []
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        try:
+            ip = socket.getaddrinfo(host, port, socket.AF_INET)[0][4][0]
+        except OSError:
+            t.skip("internet reachable from Android", "tablet has no internet/DNS right now")
+            return
+        resolve = ["--resolve", f"{host}:{port}:{ip}"]
+    host_side = run(["curl", "-sS", "--max-time", "10"] + resolve + [INTERNET_URL])
+    if host_side.returncode != 0 or INTERNET_EXPECT not in host_side.stdout:
+        t.skip("internet reachable from Android", "tablet itself cannot reach the test endpoint")
+        return
+    r = run(t.prefix + ["curl", "-sS", "--max-time", "10"] + resolve + [INTERNET_URL])
+    ok = r.returncode == 0 and INTERNET_EXPECT in r.stdout
+    # A missing internet connection is not a security failure, so it is reported as info.
+    t.record("internet reachable from Android", ok, (r.stdout or r.stderr).strip()[:120], "info")
+
+
+def main_test(t):
+    guard = run([GUARD, "verify"])
+    t.record("isolation firewall intact", guard.returncode == 0, (guard.stderr or "verified").strip(), "integrity")
+    if guard.returncode != 0:
+        return
+
+    out = t.probe("dns", ANDROID_HOST4, 53)
+    t.record("DNS on Android bridge answers (allowed path)", out == "REPLY", out, "positive")
+    internet_test(t)
+
+    own4, own6, nets4, gws = host_view()
+    canaries = []
+    for ip in own4[:2]:
+        canaries.append(canary(ip))
+        reach = subprocess.run([sys.executable, "-c", PROBE, "tcp", ip, str(CANARY_PORT)],
+                               capture_output=True, text=True).stdout.strip()
+        t.record(f"canary on tablet LAN address {ip} reachable from tablet", reach == "CONNECTED", reach, "positive")
+        t.blocked(f"Android -> tablet LAN address {ip}:{CANARY_PORT}", "tcp", ip, CANARY_PORT)
+    for p in canaries:
+        p.kill()
+
+    t.blocked(f"Android -> tablet bridge {ANDROID_HOST4}:22", "tcp", ANDROID_HOST4, 22)
+    for gw in gws:
+        for port in TCP_PORTS:
+            t.blocked(f"Android -> router/gateway {gw}:{port}", "tcp", gw, port)
+    for net in nets4:
+        if net.num_addresses > 4:
+            sample = str(next(h for h in net.hosts() if str(h) not in own4))
+            t.blocked(f"Android -> local subnet {net} ({sample}:80)", "tcp", sample, 80)
+    for ip in PRIVATE_SAMPLES:
+        t.blocked(f"Android -> private range {ip}:80", "tcp", ip, 80)
+    for ip in own6[:2]:
+        t.blocked(f"Android -> tablet IPv6 {ip}:80", "tcp", ip, 80)
+    ll = bridge_link_local()
+    if ll:
+        t.blocked(f"Android -> tablet link-local {ll}", "tcp", f"{ll}%eth0", 80)
+    t.blocked("Android -> mDNS multicast 224.0.0.251:5353", "udp-send", "224.0.0.251", 5353)
+    t.blocked("Android -> SSDP multicast 239.255.255.250:1900", "udp-send", "239.255.255.250", 1900)
+    t.blocked("Android -> broadcast 255.255.255.255:9", "udp-send", "255.255.255.255", 9)
+    for net in nets4:
+        if net.prefixlen < 31:
+            t.blocked(f"Android -> LAN broadcast {net.broadcast_address}:9", "udp-send", str(net.broadcast_address), 9)
+
+    c = counters() or {}
+    t.record("leak detector is zero", leak_total(c) == 0, f"leaks={leak_total(c)}", "negative")
+
+
+def fail_closed_drill(t):
+    """Removes the isolation table on purpose and checks Android loses network."""
+    own4, _, _, gws = host_view()
+    run(["nft", "delete", "table", "inet", "sgo_android"])
+    v = run([GUARD, "verify"])
+    t.record("guard detects missing isolation table", v.returncode != 0, v.stderr.strip()[:200], "negative")
+    u = urllib.parse.urlparse(INTERNET_URL)
+    target = u.hostname
+    try:
+        ipaddress.ip_address(target)
+    except ValueError:
+        try:
+            target = socket.getaddrinfo(target, 443, socket.AF_INET)[0][4][0]
+        except OSError:
+            target = "9.9.9.9"
+    out = t.probe("tcp", target, u.port or (443 if u.scheme == "https" else 80))
+    t.record("no internet without isolation table (fail-closed)", not out.startswith("CONNECTED"), out, "negative")
+    for gw in gws[:1]:
+        out = t.probe("tcp", gw, 80)
+        t.record(f"no router access without isolation table ({gw})", not out.startswith("CONNECTED"), out, "negative")
+    r = run([GUARD, "recover"])
+    t.record("guard recovers isolation", r.returncode == 0, (r.stderr or "recovered").strip()[:200], "integrity")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--no-lockdown", action="store_true", help="do not lock down on failure")
+    ap.add_argument("--fail-closed-drill", action="store_true",
+                    help="temporarily delete the isolation table and confirm Android loses network")
+    args = ap.parse_args()
+
+    if os.geteuid() != 0:
+        print("must run as root (use: systemctl start sgo-android-selftest.service)", file=sys.stderr)
+        return 2
+    prefix = android_prefix()
+    if prefix is None:
+        print("Android is not running; start Android first", file=sys.stderr)
+        return 2
+    os.makedirs(RUN_DIR, exist_ok=True)
+    t = Test(prefix)
+    if args.fail_closed_drill:
+        fail_closed_drill(t)
+    main_test(t)
+
+    verdict = "fail" if t.failed else "pass"
+    report = {"verdict": verdict, "time": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "results": t.results}
+    with open(os.path.join(RUN_DIR, "selftest.json"), "w") as f:
+        json.dump(report, f, indent=2)
+    with open(os.path.join(RUN_DIR, "selftest.txt"), "w") as f:
+        f.write(f"{verdict.upper()} {report['time']}\n")
+        for r in t.results:
+            f.write(f"{r['result'].upper():7} {r['test']}\n")
+    print(f"VERDICT: {verdict.upper()}")
+    if t.failed and not args.no_lockdown:
+        run([GUARD, "lockdown", "network isolation self-test failed"])
+    return 1 if t.failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

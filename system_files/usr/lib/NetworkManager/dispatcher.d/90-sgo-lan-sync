@@ -1,0 +1,7 @@
+#!/usr/bin/bash
+# Keep Android's "local network" block list in sync when networks change.
+case "$2" in
+    up|down|dhcp4-change|dhcp6-change|connectivity-change|vpn-up|vpn-down)
+        /usr/libexec/sgo/sgo-android-guard lan-sync || true ;;
+esac
+exit 0

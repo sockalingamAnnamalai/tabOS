@@ -1,0 +1,50 @@
+#!/usr/bin/bash
+# Android first-time setup (runs as root via sgo-android-setup.service).
+# Progress is written to /run/sgo/android-setup.status for the on-screen dialog:
+#   "STEP n/5 text" while running, then "DONE ..." or "FAILED ...".
+set -uo pipefail
+RUN_DIR=/run/sgo
+STATUS="$RUN_DIR/android-setup.status"
+GUARD=/usr/libexec/sgo/sgo-android-guard
+# Official Waydroid OTA channels (LineageOS-based images, no Google apps).
+SYSTEM_OTA="https://ota.waydro.id/system"
+VENDOR_OTA="https://ota.waydro.id/vendor"
+MIN_FREE_GB=4
+mkdir -p "$RUN_DIR"
+
+step() { echo "STEP $1/5 $2" > "$STATUS"; echo "== $2"; }
+fail() { echo "FAILED $*" > "$STATUS"; echo "FAILED: $*" >&2; exit 1; }
+
+initialized() { [ -f /var/lib/waydroid/waydroid.cfg ] && ls /var/lib/waydroid/images/system.img >/dev/null 2>&1; }
+
+step 1 "Checking Android status"
+if initialized; then
+    echo "Android is already set up"
+else
+    step 2 "Checking free space"
+    avail_kb=$(df --output=avail -k /var | tail -n1 | tr -d ' ')
+    [ "$avail_kb" -ge $((MIN_FREE_GB * 1024 * 1024)) ] \
+        || fail "Not enough free space: need ${MIN_FREE_GB} GB, have $((avail_kb / 1024 / 1024)) GB."
+
+    step 3 "Downloading Android (about 1 GB). This can take a while"
+    ok=0
+    for attempt in 1 2 3; do
+        echo "download attempt $attempt"
+        if waydroid init -f -s VANILLA -c "$SYSTEM_OTA" -v "$VENDOR_OTA"; then ok=1; break; fi
+        # Interrupted or corrupted download: clear partial images and retry.
+        rm -rf /var/lib/waydroid/images /var/lib/waydroid/cache_http 2>/dev/null
+        sleep 5
+    done
+    [ "$ok" -eq 1 ] && initialized || fail "Android download failed. Check Wi-Fi and try again."
+fi
+
+step 4 "Checking network isolation"
+"$GUARD" verify || fail "Network isolation is not in place, so Android was not started. Use 'Android network security' to recover."
+"$GUARD" lan-sync || true
+
+step 5 "Starting the Android container"
+systemctl start waydroid-container.service || fail "The Android container did not start."
+
+ver=$(grep -E '^(system|vendor)_datetime' /var/lib/waydroid/waydroid.cfg 2>/dev/null | tr '\n' ' ')
+echo "DONE Android is set up. Images: ${ver:-unknown}" > "$STATUS"
+echo "done"

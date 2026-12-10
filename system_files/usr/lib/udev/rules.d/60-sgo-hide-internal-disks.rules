@@ -1,0 +1,5 @@
+# Phase 1 safety: hide the tablet's INTERNAL storage (Windows) from the desktop
+# so it is never offered for mounting. eMMC (Surface Go 64 GB) and NVMe (SSD
+# models). The SD card slot (type "SD") and USB drives stay visible.
+SUBSYSTEM=="block", KERNEL=="mmcblk[0-9]*", ATTRS{type}=="MMC", ENV{UDISKS_IGNORE}="1", ENV{UDISKS_AUTO}="0"
+SUBSYSTEM=="block", KERNEL=="nvme[0-9]*", ENV{UDISKS_IGNORE}="1", ENV{UDISKS_AUTO}="0"

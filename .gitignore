@@ -1,0 +1,6 @@
+.DS_Store
+output/
+*.img
+*.img.xz
+*.raw
+__pycache__/

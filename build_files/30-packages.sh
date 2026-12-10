@@ -1,0 +1,26 @@
+#!/usr/bin/bash
+# Installs the tablet stack on top of Kinoite. Every package is required:
+# the build fails rather than silently shipping without one.
+source /tmp/sgo-build/lib.sh
+
+PACKAGES=(
+  plasma-mobile          # touch-first Plasma shell and session
+  plasma-keyboard        # on-screen keyboard (KWin input method)
+  iio-sensor-proxy       # accelerometer -> screen rotation
+  waydroid               # Android container (images downloaded on first launch)
+  thermald               # Intel thermal management
+  cloud-utils-growpart   # first-boot growth of the USB root partition
+  kdialog                # simple dialogs for Android setup / warnings
+  nftables               # firewall tooling (also required by waydroid)
+  python3                # self-test and helper scripts
+)
+
+pkg_install "${PACKAGES[@]}"
+require_rpm plasma-mobile plasma-keyboard iio-sensor-proxy waydroid thermald \
+            cloud-utils-growpart kdialog nftables python3 lxc dnsmasq
+
+[ -f /usr/share/wayland-sessions/plasma-mobile.desktop ] || die "Plasma Mobile session file missing"
+[ -f /usr/share/applications/org.kde.plasma.keyboard.desktop ] || die "plasma-keyboard desktop file missing"
+[ -x /usr/lib/waydroid/data/scripts/waydroid-net.sh ] || [ -f /usr/lib/waydroid/data/scripts/waydroid-net.sh ] \
+  || die "waydroid network script missing"
+log "Package stack installed"

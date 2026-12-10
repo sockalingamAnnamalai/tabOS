@@ -1,0 +1,10 @@
+[Unit]
+Description=Android first-time setup (download and initialise Waydroid)
+After=network-online.target sgo-android-guard.service
+Wants=network-online.target
+Requires=sgo-android-guard.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/sgo/sgo-android-setup
+TimeoutStartSec=45min

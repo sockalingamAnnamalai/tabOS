@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Tablet diagnostics
+Comment=Collect troubleshooting information into a text file
+Exec=sgo-diagnostics
+Icon=dialog-information
+Categories=System;
+Terminal=false

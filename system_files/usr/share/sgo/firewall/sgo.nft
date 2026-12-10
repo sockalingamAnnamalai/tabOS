@@ -1,0 +1,131 @@
+#!/usr/sbin/nft -f
+# Surface Go Tablet OS — host firewall and Android (Waydroid) network isolation.
+# Loaded at boot by sgo-firewall.service; supervised by sgo-android-guard.
+# Design and tests: docs/ANDROID_NETWORK_SECURITY.md
+#
+# Rule comments starting with "sgo-" are read by the self-test. Keep them stable.
+
+define ANDROID_IF    = "waydroid0"
+define ANDROID_NET4  = 192.168.240.0/24
+define ANDROID_HOST4 = 192.168.240.1
+define SGO_MARK      = 0x00005347
+
+# Idempotent reload: create-then-delete removes any previous copy.
+table inet sgo_host
+delete table inet sgo_host
+table inet sgo_android
+delete table inet sgo_android
+
+# ---------------------------------------------------------------------------
+# Host firewall (replaces firewalld): default-deny inbound, tablet is not a router.
+# ---------------------------------------------------------------------------
+table inet sgo_host {
+    chain input {
+        type filter hook input priority filter; policy drop;
+        iif "lo" accept
+        ct state invalid drop
+        ct state established,related accept
+
+        # Android may only reach the host's DHCP and DNS service on its bridge.
+        iifname $ANDROID_IF ip daddr { $ANDROID_HOST4, 255.255.255.255 } udp dport 67 accept
+        iifname $ANDROID_IF ip daddr $ANDROID_HOST4 udp dport 53 accept
+        iifname $ANDROID_IF ip daddr $ANDROID_HOST4 tcp dport 53 accept
+        iifname $ANDROID_IF counter drop comment "sgo-host: android denied"
+
+        # What the tablet itself needs to get online.
+        udp sport 67 udp dport 68 accept comment "sgo-host: dhcpv4 client"
+        ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept comment "sgo-host: dhcpv6 client"
+        meta l4proto ipv6-icmp icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert } accept
+        meta l4proto icmp icmp type { destination-unreachable, time-exceeded, parameter-problem } accept
+
+        counter drop comment "sgo-host: default deny inbound"
+    }
+
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+        # Only Android traffic the isolation table has approved (marked) may be forwarded.
+        iifname $ANDROID_IF meta mark $SGO_MARK accept
+        oifname $ANDROID_IF ct state established,related accept
+        counter drop comment "sgo-host: forward denied"
+    }
+}
+
+# ---------------------------------------------------------------------------
+# Android isolation: internet yes, local network no. Default deny.
+# Fail-closed: only packets marked here are routed (see ip rules installed by
+# sgo-android-guard) and accepted by the host forward chain above.
+# ---------------------------------------------------------------------------
+table inet sgo_android {
+    # Private, shared, loopback, link-local, documentation, multicast and reserved IPv4.
+    set blocked4 {
+        type ipv4_addr; flags interval;
+        elements = { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8,
+                     169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24,
+                     192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24,
+                     203.0.113.0/24, 224.0.0.0/4, 240.0.0.0/4 }
+    }
+    # Every subnet the tablet is attached to or has a specific route to, whatever
+    # its address range. Filled at runtime by "sgo-android-guard lan-sync".
+    set connected4 { type ipv4_addr; flags interval; auto-merge; }
+    set connected6 { type ipv6_addr; flags interval; auto-merge; }
+
+    # Classify Android traffic before routing. Only eligible packets get the mark.
+    chain prerouting {
+        type filter hook prerouting priority mangle; policy accept;
+        iifname != $ANDROID_IF return
+        meta mark set 0
+        meta nfproto ipv6 counter return comment "sgo-class: ipv6"
+        ip daddr @blocked4 counter return comment "sgo-class: private"
+        ip daddr @connected4 counter return comment "sgo-class: connected"
+        meta pkttype != host counter return comment "sgo-class: non-unicast"
+        meta mark set $SGO_MARK comment "sgo-mark: internet"
+    }
+
+    chain input {
+        type filter hook input priority filter - 10; policy accept;
+        iifname != $ANDROID_IF return
+        ct state established,related accept
+        meta nfproto ipv6 counter drop comment "sgo-deny: host-ipv6"
+        ip daddr { $ANDROID_HOST4, 255.255.255.255 } udp dport 67 accept
+        ip daddr $ANDROID_HOST4 udp dport 53 accept
+        ip daddr $ANDROID_HOST4 tcp dport 53 accept
+        limit rate 6/minute log prefix "sgo-android-block-host: " level info
+        counter drop comment "sgo-deny: host"
+    }
+
+    chain forward {
+        type filter hook forward priority filter - 10; policy accept;
+        iifname $ANDROID_IF jump from_android
+        oifname $ANDROID_IF jump to_android
+    }
+
+    chain from_android {
+        meta nfproto ipv6 counter drop comment "sgo-deny: ipv6"
+        ip daddr @blocked4 limit rate 6/minute log prefix "sgo-android-block-lan: " level info
+        ip daddr @blocked4 counter drop comment "sgo-deny: private"
+        ip daddr @connected4 counter drop comment "sgo-deny: connected"
+        meta pkttype != host counter drop comment "sgo-deny: non-unicast"
+        meta mark != $SGO_MARK counter drop comment "sgo-deny: unmarked"
+        oifname $ANDROID_IF counter drop comment "sgo-deny: hairpin"
+        counter accept comment "sgo-allow: internet"
+    }
+
+    chain to_android {
+        ct state established,related accept
+        counter drop comment "sgo-deny: inbound"
+    }
+
+    # Last line of defence and evidence for the self-test: nothing from Android
+    # to a denied destination may ever leave the tablet. Counters must stay 0.
+    chain leak_detector {
+        type filter hook postrouting priority filter; policy accept;
+        ip saddr $ANDROID_NET4 oifname != $ANDROID_IF ip daddr @blocked4 counter drop comment "sgo-leak: private"
+        ip saddr $ANDROID_NET4 oifname != $ANDROID_IF ip daddr @connected4 counter drop comment "sgo-leak: connected"
+        iifname $ANDROID_IF oifname != $ANDROID_IF meta nfproto ipv6 counter drop comment "sgo-leak: ipv6"
+    }
+
+    chain nat_out {
+        type nat hook postrouting priority srcnat; policy accept;
+        ip saddr $ANDROID_NET4 oifname != $ANDROID_IF meta mark $SGO_MARK masquerade comment "sgo-nat: android"
+    }
+}

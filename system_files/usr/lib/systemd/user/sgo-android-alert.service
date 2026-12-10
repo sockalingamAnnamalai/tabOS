@@ -1,0 +1,6 @@
+[Unit]
+Description=Show Android network security warning
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/sgo-android alert

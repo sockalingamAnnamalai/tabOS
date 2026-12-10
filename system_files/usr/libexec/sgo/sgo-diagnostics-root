@@ -1,0 +1,18 @@
+#!/usr/bin/bash
+# System-level diagnostics (root). Collects NO personal files, passwords or browsing data.
+out=/run/sgo/diagnostics-root.txt
+mkdir -p /run/sgo
+{
+  echo "### firewall (nft ruleset with counters)"; nft list ruleset 2>&1
+  echo; echo "### routing rules"; ip rule; ip -6 rule
+  echo; echo "### guard"; /usr/libexec/sgo/sgo-android-guard status 2>&1
+  cat /run/sgo/connected-subnets 2>/dev/null
+  echo; echo "### last self-test"; cat /run/sgo/selftest.txt 2>/dev/null
+  echo; echo "### failed units"; systemctl --failed --no-legend
+  echo; echo "### boot time"; systemd-analyze 2>&1; systemd-analyze blame 2>/dev/null | head -n 15
+  echo; echo "### kernel messages (hardware-related warnings)"
+  dmesg --level=err,warn 2>/dev/null | grep -iE 'ath10k|i2c|hid|touch|wacom|surface|binder|bluetooth|snd|sof|ipu|iio|thermal|acpi' | tail -n 150
+  echo; echo "### journal errors this boot (last 200)"
+  journalctl -b -p err --no-pager -o short-monotonic 2>/dev/null | tail -n 200
+} > "$out" 2>&1
+chmod 0644 "$out"

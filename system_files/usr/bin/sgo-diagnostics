@@ -1,0 +1,33 @@
+#!/usr/bin/bash
+# Collects troubleshooting information into one text file in your home folder.
+# It does NOT collect personal files, passwords, browser history or Wi-Fi passwords.
+# Wi-Fi network names are removed. Review the file before sharing it.
+set -uo pipefail
+out="$HOME/sgo-diagnostics-$(date +%Y%m%d-%H%M%S).txt"
+sec() { echo; echo "### $*"; }
+{
+  echo "Surface Go Tablet OS diagnostics — $(date -Is)"
+  sec "OS"; cat /usr/share/sgo/version 2>/dev/null; grep -E '^(NAME|VERSION)=' /etc/os-release
+  rpm-ostree status 2>/dev/null | head -n 12 || bootc status 2>/dev/null | head -n 12
+  sec "kernel"; uname -r; cat /proc/cmdline | sed -E 's/(root=|UUID=)[^ ]*/\1<redacted>/g'
+  sec "hardware"
+  for f in sys_vendor product_name product_sku product_version bios_version bios_date; do
+    printf '%s: %s\n' "$f" "$(cat /sys/class/dmi/id/$f 2>/dev/null)"; done
+  grep -m1 'model name' /proc/cpuinfo; lspci -nn 2>/dev/null; lsusb 2>/dev/null
+  sec "drivers"; lsmod | grep -E 'ath10k|i2c_hid|hid_multitouch|wacom|surface|binder|btusb|snd_|i915|hid_sensor|intel_ish|ipu3' 
+  sec "input devices"; grep -E '^N: Name' /proc/bus/input/devices
+  sec "sensors"; ls /sys/bus/iio/devices 2>/dev/null; systemctl is-active iio-sensor-proxy 2>&1
+  sec "battery"; for b in /sys/class/power_supply/*; do echo "$(basename "$b"): $(cat "$b"/status 2>/dev/null) $(cat "$b"/capacity 2>/dev/null)%"; done
+  sec "network"; nmcli -t -f DEVICE,TYPE,STATE device 2>/dev/null; nmcli -t general status 2>/dev/null
+  ip -br addr | grep -v '^lo'; rfkill list 2>/dev/null
+  sec "android"; waydroid status 2>&1; ls -la /var/lib/waydroid/images 2>&1 | tail -n +2
+  sec "android network security"; /usr/libexec/sgo/sgo-android-guard status 2>&1; cat /run/sgo/selftest.txt 2>/dev/null
+  sec "memory"; free -m; swapon --show; zramctl 2>/dev/null
+  sec "storage"; df -h -x tmpfs -x devtmpfs; lsblk -o NAME,SIZE,TYPE,TRAN,FSTYPE,MOUNTPOINTS
+  sec "services"; systemctl --failed --no-legend
+  sec "system-level details"
+  if systemctl start sgo-diagnostics.service 2>/dev/null; then cat /run/sgo/diagnostics-root.txt; else echo "(could not collect system-level details)"; fi
+  sec "your session log (warnings, last 150)"; journalctl --user -b -p warning --no-pager 2>/dev/null | tail -n 150
+} 2>&1 | sed -E "s/(SSID|ssid|Connection ')[^ ']*/\1<redacted>/g" > "$out"
+echo "Saved: $out"
+command -v kdialog >/dev/null && [ -n "${WAYLAND_DISPLAY:-}" ] && kdialog --msgbox "Diagnostics saved to:\n$out\n\nPlease look through it before sharing it."

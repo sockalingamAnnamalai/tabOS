@@ -1,0 +1,43 @@
+#!/usr/bin/bash
+# System configuration: services, safety, version stamp.
+source /tmp/sgo-build/lib.sh
+version="${1:?}" flavor="${2:?}" gitsha="${3:-unknown}"
+
+log "Checking our scripts parse"
+for f in /usr/libexec/sgo/sgo-android-guard /usr/libexec/sgo/sgo-android-setup /usr/libexec/sgo/sgo-grow-usb \
+         /usr/libexec/sgo/sgo-vm-report /usr/libexec/sgo/sgo-diagnostics-root /usr/bin/sgo-android /usr/bin/sgo-diagnostics; do
+    bash -n "$f" || die "syntax error in $f"
+done
+python3 -m py_compile /usr/libexec/sgo/sgo-android-selftest || die "syntax error in selftest"
+rm -rf /usr/libexec/sgo/__pycache__
+
+log "Display manager"
+if [ -f /usr/lib/systemd/system/plasmalogin.service ] && systemctl is-enabled plasmalogin.service >/dev/null 2>&1; then
+    log "Kinoite uses Plasma Login Manager"
+elif systemctl is-enabled sddm.service >/dev/null 2>&1; then
+    log "Kinoite uses SDDM"
+else
+    die "no supported display manager (plasmalogin or sddm) is enabled in the base image"
+fi
+
+log "Services"
+systemctl enable sgo-firewall.service sgo-android-guard.service sgo-grow-usb.service sgo-vm-report.service thermald.service
+systemctl --global enable sgo-android-alert.path
+for u in firewalld.service NetworkManager-wait-online.service avahi-daemon.service avahi-daemon.socket sshd.service waydroid-container.service; do
+    if systemctl cat "$u" >/dev/null 2>&1; then systemctl disable "$u" 2>/dev/null || true; log "disabled $u"; fi
+done
+# Phase 1: no automatic OS updates (they would reboot unexpectedly and target a
+# local image), and no firmware updates (UEFI capsules could touch internal storage).
+for u in bootc-fetch-apply-updates.timer bootc-fetch-apply-updates.service rpm-ostreed-automatic.timer \
+         fwupd.service fwupd-refresh.timer fwupd-refresh.service; do
+    systemctl mask "$u" >/dev/null 2>&1 && log "masked $u"
+done
+
+log "Version stamp"
+install -d /usr/share/sgo
+cat > /usr/share/sgo/version <<EOV
+SGO_VERSION=$version
+SGO_KERNEL_FLAVOR=$flavor
+SGO_GIT_SHA=$gitsha
+SGO_KERNEL=$(ls /usr/lib/modules)
+EOV

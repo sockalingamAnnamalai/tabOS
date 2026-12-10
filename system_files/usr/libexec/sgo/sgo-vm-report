@@ -1,0 +1,23 @@
+#!/usr/bin/bash
+# Writes boot facts to the CI VM's virtio port. Never runs on real hardware.
+out=/dev/virtio-ports/org.sgo.report
+{
+  echo "SGO-REPORT-BEGIN"
+  echo "system_state=$(systemctl is-system-running 2>&1)"
+  echo "failed_units=$(systemctl --failed --no-legend --plain | awk '{print $1}' | tr '\n' ' ')"
+  echo "boot_time=$(systemd-analyze 2>/dev/null | head -n1)"
+  echo "sessions=$(loginctl list-sessions --no-legend | tr '\n' ';')"
+  for s in $(loginctl list-sessions --no-legend | awk '{print $1}'); do
+    echo "session_$s=$(loginctl show-session "$s" -p Name -p Type -p Desktop -p State --value | tr '\n' ' ')"
+  done
+  echo "plasma_running=$(pgrep -fa plasmashell >/dev/null && echo yes || echo no)"
+  echo "kwin_running=$(pgrep -f kwin_wayland >/dev/null && echo yes || echo no)"
+  echo "mem_used_mb=$(free -m | awk '/Mem:/ {print $3}')"
+  echo "mem_total_mb=$(free -m | awk '/Mem:/ {print $2}')"
+  echo "zram=$(swapon --noheadings --show=NAME,SIZE | tr '\n' ' ')"
+  echo "firewall=$(systemctl is-active sgo-firewall.service)"
+  echo "guard=$(/usr/libexec/sgo/sgo-android-guard status 2>&1)"
+  echo "binderfs=$(ls /dev/binderfs 2>&1 | tr '\n' ' ')"
+  echo "kernel=$(uname -r)"
+  echo "SGO-REPORT-END"
+} > "$out" 2>&1

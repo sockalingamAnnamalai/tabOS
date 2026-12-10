@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Android
+Comment=Run Android apps (internet only, your home network is protected)
+Exec=sgo-android open
+Icon=waydroid
+Categories=System;
+Terminal=false

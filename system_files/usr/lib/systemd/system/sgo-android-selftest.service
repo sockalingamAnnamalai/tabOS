@@ -1,0 +1,9 @@
+[Unit]
+Description=Android network isolation self-test
+After=sgo-android-guard.service
+Requires=sgo-android-guard.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/sgo/sgo-android-selftest
+TimeoutStartSec=5min

@@ -1,0 +1,209 @@
+#!/usr/bin/bash
+# sgo-android-guard — keeps Android (Waydroid) networking isolated and fail-closed.
+#
+#   start     load firewall, install fail-closed routing rules, sync LAN subnets, verify
+#   verify    exit 0 only if the isolation is intact (firewall unchanged + routing rules)
+#   verify-or-lockdown   verify; on failure lock Android's network down
+#   lan-sync  refresh the set of subnets the tablet is attached to
+#   lockdown REASON      cut Android's network and stop the container
+#   recover   reload everything from the read-only image and clear a lockdown
+#   status    print a one-line status
+#
+# Environment overrides (used by the test lab): SGO_ANDROID_IF, SGO_NFT_FILE,
+# SGO_RUN_DIR, SGO_NO_SYSTEMD=1.
+set -euo pipefail
+
+ANDROID_IF="${SGO_ANDROID_IF:-waydroid0}"
+NFT_FILE="${SGO_NFT_FILE:-/usr/share/sgo/firewall/sgo.nft}"
+RUN_DIR="${SGO_RUN_DIR:-/run/sgo}"
+MARK="0x5347"
+PREF_ALLOW=1000
+PREF_DENY=1001
+
+log() { echo "sgo-android-guard: $*" >&2; }
+
+ensure_run_dir() { mkdir -p "$RUN_DIR"; chmod 0755 "$RUN_DIR"; }
+
+firewall_fingerprint() {
+    # Stateless (-s) and terse (-t, no set contents): changes only if rules change.
+    { nft -s -t list table inet sgo_host && nft -s -t list table inet sgo_android; } 2>/dev/null \
+        | sha256sum | cut -d' ' -f1
+}
+
+load_firewall() {
+    nft -f "$NFT_FILE"
+    firewall_fingerprint > "$RUN_DIR/firewall.ref"
+}
+
+del_rules() {
+    local fam pref
+    for fam in -4 -6; do
+        for pref in $PREF_ALLOW $PREF_DENY; do
+            while ip "$fam" rule del pref "$pref" 2>/dev/null; do :; done
+        done
+    done
+}
+
+install_rules() {
+    del_rules
+    ip -4 rule add pref $PREF_ALLOW iif "$ANDROID_IF" fwmark "$MARK/0xffffffff" lookup main
+    ip -4 rule add pref $PREF_DENY  iif "$ANDROID_IF" unreachable
+    ip -6 rule add pref $PREF_DENY  iif "$ANDROID_IF" unreachable
+}
+
+lockdown_rules() {
+    del_rules
+    ip -4 rule add pref $PREF_DENY iif "$ANDROID_IF" unreachable
+    ip -6 rule add pref $PREF_DENY iif "$ANDROID_IF" unreachable
+}
+
+rule_has() { # family pref word...  (ip prints selectors in its own order)
+    local fam="$1" pref="$2" line w; shift 2
+    line=$(ip "$fam" rule show pref "$pref")
+    [ "$(printf '%s\n' "$line" | grep -c .)" -eq 1 ] || return 1
+    for w in "$@"; do
+        printf '%s\n' "$line" | grep -qw -- "$w" || return 1
+    done
+}
+
+rules_ok() {
+    rule_has -4 $PREF_ALLOW "iif $ANDROID_IF" "fwmark $MARK" "lookup main" &&
+    rule_has -4 $PREF_DENY  "iif $ANDROID_IF" "unreachable" &&
+    rule_has -6 $PREF_DENY  "iif $ANDROID_IF" "unreachable"
+}
+
+lan_sync() {
+    # Collect every subnet on non-Android interfaces plus specific routes (/8 or
+    # longer, so VPN "split default" routes don't block the whole internet).
+    local elems
+    elems=$(ANDROID_IF="$ANDROID_IF" python3 - <<'PY'
+import ipaddress, json, os, subprocess
+aif = os.environ["ANDROID_IF"]
+v4, v6 = set(), set()
+def add(prefix):
+    try:
+        n = ipaddress.ip_network(prefix, strict=False)
+    except ValueError:
+        return
+    if n.version == 4 and n.prefixlen >= 8:
+        v4.add(str(n))
+    elif n.version == 6 and n.prefixlen >= 16:
+        v6.add(str(n))
+addrs = json.loads(subprocess.run(["ip", "-j", "addr", "show"], capture_output=True, text=True, check=True).stdout or "[]")
+for link in addrs:
+    if link.get("ifname") in ("lo", aif):
+        continue
+    for a in link.get("addr_info", []):
+        add(f'{a["local"]}/{a["prefixlen"]}')
+for fam in ("-4", "-6"):
+    routes = json.loads(subprocess.run(["ip", fam, "-j", "route", "show", "table", "all"], capture_output=True, text=True).stdout or "[]")
+    for r in routes:
+        if r.get("dev") in ("lo", aif, None) or r.get("dst") in (None, "default"):
+            continue
+        if r.get("type", "unicast") != "unicast":
+            continue
+        dst = r["dst"]
+        if "/" not in dst:
+            dst += "/32" if ":" not in dst else "/128"
+        add(dst)
+        if r.get("gateway"):
+            add(r["gateway"])
+print(",".join(sorted(v4)) + "|" + ",".join(sorted(v6)))
+PY
+)
+    local v4="${elems%%|*}" v6="${elems#*|}"
+    {
+        echo "flush set inet sgo_android connected4"
+        echo "flush set inet sgo_android connected6"
+        [ -n "$v4" ] && echo "add element inet sgo_android connected4 { $v4 }"
+        [ -n "$v6" ] && echo "add element inet sgo_android connected6 { $v6 }"
+        true
+    } | nft -f -
+    echo "${v4:-none} | ${v6:-none}" > "$RUN_DIR/connected-subnets"
+}
+
+verify() {
+    local problems=()
+    nft list table inet sgo_android >/dev/null 2>&1 || problems+=("isolation table missing")
+    nft list table inet sgo_host >/dev/null 2>&1 || problems+=("host firewall table missing")
+    if [ ! -s "$RUN_DIR/firewall.ref" ]; then
+        problems+=("no firewall reference recorded")
+    elif [ "$(firewall_fingerprint)" != "$(cat "$RUN_DIR/firewall.ref")" ]; then
+        problems+=("firewall rules were changed")
+    fi
+    rules_ok || problems+=("fail-closed routing rules missing")
+    if [ "${#problems[@]}" -eq 0 ]; then
+        echo "ok $(date -Is)" > "$RUN_DIR/android-guard.state"
+        return 0
+    fi
+    printf '%s; ' "${problems[@]}" | sed 's/; $//' > "$RUN_DIR/android-guard.problems"
+    log "verification failed: $(cat "$RUN_DIR/android-guard.problems")"
+    return 1
+}
+
+lockdown() {
+    local reason="${1:-unspecified}"
+    ensure_run_dir
+    lockdown_rules || true
+    ip link set "$ANDROID_IF" down 2>/dev/null || true
+    printf '%s\n%s\n' "$(date -Is)" "$reason" > "$RUN_DIR/android-lockdown"
+    echo "lockdown $(date -Is)" > "$RUN_DIR/android-guard.state"
+    logger -p auth.err -t sgo-android-guard "Android network LOCKDOWN: $reason" 2>/dev/null || true
+    log "LOCKDOWN: $reason"
+    if [ -z "${SGO_NO_SYSTEMD:-}" ]; then
+        systemctl stop --no-block waydroid-container.service 2>/dev/null || true
+    fi
+}
+
+start() {
+    ensure_run_dir
+    sysctl -q -w net.ipv4.ip_forward=1
+    load_firewall
+    install_rules
+    lan_sync
+    if verify; then
+        rm -f "$RUN_DIR/android-lockdown" "$RUN_DIR/android-guard.problems"
+    else
+        lockdown "startup verification failed"
+        return 1
+    fi
+}
+
+recover() {
+    ensure_run_dir
+    log "recovering: reloading firewall from the system image"
+    load_firewall
+    install_rules
+    lan_sync
+    if verify; then
+        rm -f "$RUN_DIR/android-lockdown" "$RUN_DIR/android-guard.problems"
+        # Undo the link-down from a lockdown (Waydroid recreates it on restart anyway).
+        ip link set "$ANDROID_IF" up 2>/dev/null || true
+        log "recovered"
+    else
+        lockdown "recovery failed"
+        return 1
+    fi
+}
+
+status() {
+    if [ -f "$RUN_DIR/android-lockdown" ]; then
+        echo "LOCKDOWN: $(tail -n1 "$RUN_DIR/android-lockdown")"
+    elif verify 2>/dev/null; then
+        echo "PROTECTED: Android can reach the internet only"
+    else
+        echo "NOT VERIFIED: $(cat "$RUN_DIR/android-guard.problems" 2>/dev/null)"
+    fi
+}
+
+cmd="${1:-status}"; shift || true
+case "$cmd" in
+    start) start ;;
+    verify) ensure_run_dir; verify ;;
+    verify-or-lockdown) ensure_run_dir; lan_sync || true; verify || { lockdown "periodic verification failed: $(cat "$RUN_DIR/android-guard.problems" 2>/dev/null)"; exit 1; } ;;
+    lan-sync) ensure_run_dir; lan_sync ;;
+    lockdown) lockdown "${1:-manual}" ;;
+    recover) recover ;;
+    status) ensure_run_dir; status ;;
+    *) echo "usage: $0 {start|verify|verify-or-lockdown|lan-sync|lockdown REASON|recover|status}" >&2; exit 64 ;;
+esac

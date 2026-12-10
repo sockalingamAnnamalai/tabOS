@@ -1,0 +1,7 @@
+[Unit]
+Description=Re-verify Android network isolation
+After=sgo-android-guard.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/sgo/sgo-android-guard verify-or-lockdown

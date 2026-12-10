@@ -1,0 +1,6 @@
+[Unit]
+Description=Collect system-level diagnostics for troubleshooting
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/sgo/sgo-diagnostics-root

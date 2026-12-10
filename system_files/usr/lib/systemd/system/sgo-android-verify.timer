@@ -1,0 +1,9 @@
+[Unit]
+Description=Re-verify Android network isolation while Android runs
+BindsTo=waydroid-container.service
+After=waydroid-container.service
+
+[Timer]
+OnActiveSec=1min
+OnUnitActiveSec=3min
+AccuracySec=30s

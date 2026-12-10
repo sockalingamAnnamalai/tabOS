@@ -1,0 +1,15 @@
+# Only runs inside a virtual machine that provides the "org.sgo.report" port
+# (the CI boot test). Never runs on the tablet.
+[Unit]
+Description=Report boot status to the CI virtual machine test
+ConditionVirtualization=vm
+ConditionPathExists=/dev/virtio-ports/org.sgo.report
+After=graphical.target
+
+[Service]
+Type=oneshot
+ExecStartPre=/usr/bin/sleep 90
+ExecStart=/usr/libexec/sgo/sgo-vm-report
+
+[Install]
+WantedBy=graphical.target

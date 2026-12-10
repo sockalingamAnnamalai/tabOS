@@ -162,7 +162,15 @@ if ! A curl -sf --max-time 5 http://9.9.9.9/static/hotspot.txt >/dev/null 2>&1; 
     done
     A nft add table inet diagcount 2>/dev/null; A nft 'add chain inet diagcount pre { type filter hook prerouting priority -400; policy accept; }'
     A nft add rule inet diagcount pre tcp sport 80 counter comment '"android-reply-in"'
+    T nft add rule inet diagcount pre tcp sport 80 meta nftrace set 1
+    T nft add rule inet diagcount pre tcp dport 80 meta nftrace set 1
+    T nstat -n >/dev/null 2>&1
+    (T timeout 8 nft monitor trace > "$WORK/trace.txt" 2>&1 &)
+    sleep 1
     A curl -sf --max-time 5 http://9.9.9.9/static/hotspot.txt >/dev/null 2>&1; echo "curl exit=$?"
+    sleep 3
+    echo "-- trace:"; grep -vE '^\s*$' "$WORK/trace.txt" | grep -E 'rule|verdict|policy|packet:' | head -40
+    echo "-- nstat:"; T nstat 2>/dev/null | head -30
     for ns in sgo-android sgo-tablet sgo-router sgo-inet; do echo "-- $ns"; ip netns exec $ns nft list table inet diagcount 2>&1 | grep -E 'counter|rror'; ip netns exec $ns nft delete table inet diagcount; done
     echo "-- tablet links:"; T ip -s -br link; T ip neigh
     echo "-- conntrack:"; T cat /proc/net/nf_conntrack 2>/dev/null | grep 9.9.9.9 | head -5

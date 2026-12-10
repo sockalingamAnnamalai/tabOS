@@ -139,6 +139,19 @@ expect_ok "guard verify passes" T "$GUARD" verify
 
 echo "== Independent assertions"
 expect_ok   "Android -> internet 9.9.9.9 (HTTP)" A curl -sf --max-time 5 http://9.9.9.9/static/hotspot.txt
+if ! A curl -sf --max-time 5 http://9.9.9.9/static/hotspot.txt >/dev/null 2>&1; then
+    echo "---- DIAGNOSTICS: Android has no internet in the lab ----"
+    echo "kernel: $(uname -r)"; lsmod 2>/dev/null | grep -E '^br_netfilter|^nf_conntrack ' || true
+    T sysctl -a 2>/dev/null | grep -E 'bridge-nf-call|ipv4.ip_forward|rp_filter' || true
+    T ip rule; T ip route; T ip -br link
+    T nft list ruleset 2>&1 | grep -vE '^\s*$' | head -150
+    echo "-- iptables (legacy/nft) in tablet ns:"; T iptables -S 2>&1 | head; T iptables-legacy -S 2>&1 | head
+    for k in bridge-nf-call-iptables bridge-nf-call-ip6tables; do T sysctl -q -w net.bridge.$k=0 2>/dev/null || true; done
+    if A curl -sf --max-time 5 http://9.9.9.9/static/hotspot.txt >/dev/null 2>&1; then echo "DIAG: internet WORKS with bridge-nf-call disabled"; else echo "DIAG: still no internet with bridge-nf-call disabled"; fi
+    T nft list chain inet sgo_android classify; T nft list chain inet sgo_host forward
+    for k in bridge-nf-call-iptables bridge-nf-call-ip6tables; do T sysctl -q -w net.bridge.$k=1 2>/dev/null || true; done
+    echo "---- END DIAGNOSTICS ----"
+fi
 expect_fail "Android -> router 192.168.50.1:80" A timeout 6 python3 "$WORK/tcp.py" 192.168.50.1 80
 expect_fail "Android -> NAS 192.168.50.10:80" A timeout 6 python3 "$WORK/tcp.py" 192.168.50.10 80
 expect_fail "Android -> public-range home LAN 11.22.33.10:80" A timeout 6 python3 "$WORK/tcp.py" 11.22.33.10 80

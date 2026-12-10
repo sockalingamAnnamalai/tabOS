@@ -71,12 +71,11 @@ table inet sgo_android {
 
     # Classify Android traffic before routing. Only eligible packets get the mark.
     # Broadcast/multicast are denied by address (blocked4/connected4), not by
-    # packet type. With br_netfilter loaded, this hook sees the bridge *port*
-    # as the input device, so Android is also recognised by its source subnet.
+    # packet type. Android's subnet arriving on any other interface is spoofed.
     chain prerouting {
         type filter hook prerouting priority mangle; policy accept;
         iifname $ANDROID_IF jump classify
-        iifname != $ANDROID_IF ip saddr $ANDROID_NET4 jump classify
+        iifname != { $ANDROID_IF, "lo" } ip saddr $ANDROID_NET4 counter drop comment "sgo-spoof: android source on wrong interface"
     }
 
     chain classify {

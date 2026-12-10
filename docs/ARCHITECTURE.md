@@ -60,7 +60,7 @@ GitHub Actions: lint → firewall lab → podman build → image checks
 | 1 | Foundation: Kinoite + kernel + Plasma Mobile + UEFI disk image | Written; **first CI build not run yet** |
 | 2 | Surface hardware integration | Configured; **physical tests pending** |
 | 3 | Waydroid + first-launch flow | Written; **needs a CI build + tablet** |
-| 4 | Android network isolation | **Done and tested in the lab: 30/30 checks pass** (docs/evidence) |
+| 4 | Android network isolation | **Done and tested in the lab: 31/31 checks pass** (docs/evidence) |
 | 5 | Performance configuration | Configured; **measurements pending** (CI VM + tablet) |
 | 6 | GitHub Actions distribution | Written and validated (YAML, pinned actions); **first run pending** |
 | 7 | Final validation | Test plan ready; results pending |

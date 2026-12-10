@@ -7,7 +7,7 @@ Results are kept separate by where they were obtained. **Physical tests are only
 | Test | Where | Result |
 |---|---|---|
 | Static checks (shellcheck, Python syntax, nftables dry run, permissions, secret scan) | Local Docker 2026-12-10 | **PASS** |
-| Android isolation lab: 30 checks incl. self-test, tamper, fail-closed, recovery | Local Docker 2026-12-10 | **PASS (30/30)**, see `docs/evidence/` |
+| Android isolation lab: 31 checks incl. self-test, tamper, fail-closed, recovery | Local Docker 2026-12-10 | **PASS (31/31)**, see `docs/evidence/` |
 | Workflow file parses; actions pinned by SHA | Local | **PASS** |
 | Image build, image checks, disk validation, checksums, manifest | GitHub Actions | **Pending first run** |
 

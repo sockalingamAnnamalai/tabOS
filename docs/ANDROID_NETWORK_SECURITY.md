@@ -31,6 +31,8 @@ Waydroid connects Android to the tablet through a virtual bridge, `waydroid0` (A
   3. A warning appears on screen.
 - **Recovery:** open **Android network security → Restore protection**, which runs `sgo-android-recover.service`. It reloads the rules from the read-only system image and re-checks them.
 
+**Reverse-path filter.** Fedora turns on the kernel's loose reverse-path filter (`rp_filter=2`) by default. On current kernels, the fail-closed "unreachable" routing rule makes that filter drop Android's internet replies. GitHub's first CI run caught this; the local test kernel did not. The guard and `/usr/lib/sysctl.d/60-sgo-network.conf` therefore set `rp_filter=0`. In loose mode the filter only rejected sources with no route at all, which is almost nothing on a machine with a default route. Packets with Android's own addresses arriving on any other interface are dropped by nftables (`sgo-spoof`). The lab reproduces Fedora's `rp_filter=2` defaults before the guard starts.
+
 ## Self-test
 
 `/usr/libexec/sgo/sgo-android-selftest` runs **every time you open Android**, before the Android window is shown. If it fails, Android is stopped and locked down. It probes from *inside Android's network namespace*:
@@ -50,7 +52,7 @@ Waydroid connects Android to the tablet through a virtual bridge, `waydroid0` (A
 
 `tests/netlab/run-isolation-tests.sh` builds a simulated tablet, Android, home router, NAS, a second home LAN that uses *public-range* addresses, and an internet host, all with Linux network namespaces. It then runs the real rules, guard and self-test.
 
-- **Result: 30/30 checks passed** (`docs/evidence/local-test-run-2026-12-10.txt`).
+- **Result: 31/31 checks passed** (`docs/evidence/local-test-run-2026-12-10.txt`).
 - The lab first proves that **without** protection, Android *can* reach the NAS and the internet, so the later blocks are meaningful.
 - **Tamper detection:** flushing a rule chain is detected, and the self-test fails.
 - **Fail-closed:** with the isolation table deleted, Android has no internet and no LAN access. With the table **and** the routing rules deleted, the host firewall still blocks everything.

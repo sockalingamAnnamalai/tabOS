@@ -4,7 +4,7 @@ A touch-first Linux OS for the Microsoft Surface Go that runs from a USB stick, 
 
 It's built on Fedora Kinoite 45 (Fedora Atomic) with Plasma Mobile and Waydroid. The image is built automatically by GitHub Actions.
 
-> **Status: experimental.** The Android network isolation is implemented and passes all 30 automated lab checks. The OS image build, the VM boot test and all tablet hardware tests are **pending the first GitHub Actions run and your tablet**. See docs/SURFACE_GO_TEST_PLAN.md.
+> **Status: experimental.** The Android network isolation is implemented and passes all 31 automated lab checks. The OS image build, the VM boot test and all tablet hardware tests are **pending the first GitHub Actions run and your tablet**. See docs/SURFACE_GO_TEST_PLAN.md.
 
 ## Quick start
 

@@ -13,7 +13,7 @@ Workflow: `.github/workflows/build.yml`.
 | Job | Stage | Fails the build if… |
 |---|---|---|
 | checks | Static checks: shellcheck, Python syntax, nftables dry run, permissions, secret scan | any check fails |
-| checks | **Android isolation lab** (network namespaces, real rules + self-test) | any of the 30 checks fails |
+| checks | **Android isolation lab** (network namespaces, real rules + self-test) | any of the 31 checks fails |
 | build ×2 (surface, stock) | `podman build` of the Containerfile: repo key fingerprint, kernel, packages, configuration, `bootc container lint` | a package or file is missing, or the key doesn't match |
 | build | Image checks inside the image (`tests/image/check-image.sh`): packages, single kernel + initramfs, kernel options (binder, ath10k, I2C HID, sensors, i915, zram, nftables), services, masks, no installer, no SSH, no host keys | any check fails |
 | build | bootc-image-builder → 14 GiB btrfs raw disk image | the builder fails |

@@ -126,6 +126,8 @@ sleep 1.5
 
 echo "== Sanity: without any firewall, Android CAN reach the LAN (proves the lab is real)"
 T sysctl -q -w net.ipv4.ip_forward=1
+# Same reverse-path-filter defaults as Fedora (systemd 50-default.conf).
+for k in all default wlan0 eth1 waydroid0; do T sysctl -q -w net.ipv4.conf.$k.rp_filter=2; done
 T nft add table ip labnat
 T nft 'add chain ip labnat post { type nat hook postrouting priority srcnat; }'
 T nft add rule ip labnat post ip saddr 192.168.240.0/24 oifname != waydroid0 masquerade
@@ -136,61 +138,16 @@ T nft delete table ip labnat
 echo "== Guard start"
 expect_ok "guard start loads firewall and fail-closed routing" T "$GUARD" start
 expect_ok "guard verify passes" T "$GUARD" verify
+expect_ok "guard relaxed reverse-path filter on uplinks" T sh -c '[ "$(cat /proc/sys/net/ipv4/conf/all/rp_filter)" = 0 ] && [ "$(cat /proc/sys/net/ipv4/conf/wlan0/rp_filter)" = 0 ]'
 
 echo "== Independent assertions"
 expect_ok   "Android -> internet 9.9.9.9 (HTTP)" A curl -sf --max-time 5 http://9.9.9.9/static/hotspot.txt
 if ! A curl -sf --max-time 5 http://9.9.9.9/static/hotspot.txt >/dev/null 2>&1; then
     echo "---- DIAGNOSTICS: Android has no internet in the lab ----"
-    echo "kernel: $(uname -r)"; lsmod 2>/dev/null | grep -E '^br_netfilter|^nf_conntrack ' || true
-    T sysctl -a 2>/dev/null | grep -E 'bridge-nf-call|ipv4.ip_forward|rp_filter' || true
-    T ip rule; T ip route; T ip -br link
-    T nft list ruleset 2>&1 | grep -vE '^\s*$' | head -150
-    echo "-- iptables (legacy/nft) in tablet ns:"; T iptables -S 2>&1 | head; T iptables-legacy -S 2>&1 | head
-    for k in bridge-nf-call-iptables bridge-nf-call-ip6tables; do T sysctl -q -w net.bridge.$k=0 2>/dev/null || true; done
-    if A curl -sf --max-time 5 http://9.9.9.9/static/hotspot.txt >/dev/null 2>&1; then echo "DIAG: internet WORKS with bridge-nf-call disabled"; else echo "DIAG: still no internet with bridge-nf-call disabled"; fi
-    T nft list chain inet sgo_android classify; T nft list chain inet sgo_host forward
-    echo "-- nat_out after attempt:"; T nft list chain inet sgo_android nat_out
-    set +e +o pipefail
-    for ns in sgo-tablet sgo-router sgo-inet; do
-        ip netns exec $ns nft add table inet diagcount
-        ip netns exec $ns nft 'add chain inet diagcount pre { type filter hook prerouting priority -400; policy accept; }'
-        ip netns exec $ns nft 'add chain inet diagcount post { type filter hook postrouting priority 400; policy accept; }'
-        ip netns exec $ns nft add rule inet diagcount pre tcp dport 80 counter comment '"pre-syn"'
-        ip netns exec $ns nft add rule inet diagcount pre tcp sport 80 counter comment '"pre-reply"'
-        ip netns exec $ns nft add rule inet diagcount post tcp dport 80 counter comment '"post-syn"'
-        ip netns exec $ns nft add rule inet diagcount post tcp sport 80 counter comment '"post-reply"'
-    done
-    A nft add table inet diagcount 2>/dev/null; A nft 'add chain inet diagcount pre { type filter hook prerouting priority -400; policy accept; }'
-    A nft add rule inet diagcount pre tcp sport 80 counter comment '"android-reply-in"'
-    T nft add rule inet diagcount pre tcp sport 80 meta nftrace set 1
-    T nft add rule inet diagcount pre tcp dport 80 meta nftrace set 1
-    T nstat -n >/dev/null 2>&1
-    (T timeout 8 nft monitor trace > "$WORK/trace.txt" 2>&1 &)
-    sleep 1
-    A curl -sf --max-time 5 http://9.9.9.9/static/hotspot.txt >/dev/null 2>&1; echo "curl exit=$?"
-    sleep 3
-    echo "-- trace:"; grep -vE '^\s*$' "$WORK/trace.txt" | grep -E 'rule|verdict|policy|packet:' | head -40
-    echo "-- nstat:"; T nstat 2>/dev/null | head -30
-    try() { if A curl -sf --max-time 4 http://9.9.9.9/static/hotspot.txt >/dev/null 2>&1; then echo "EXP $1: WORKS"; else echo "EXP $1: fails"; fi; }
-    T ip rule del pref 1001; try "without unreachable rule 1001"; T ip rule add pref 1001 iif waydroid0 unreachable
-    T ip rule del pref 1000; T ip rule del pref 1001; try "without both rules"; T ip rule add pref 1000 iif waydroid0 fwmark 0x5347 lookup main; T ip rule add pref 1001 iif waydroid0 unreachable
-    T sysctl -q -w net.ipv4.conf.all.src_valid_mark=1; try "src_valid_mark=1"; T sysctl -q -w net.ipv4.conf.all.src_valid_mark=0
-    T sysctl -q -w net.ipv4.conf.wlan0.rp_filter=0 net.ipv4.conf.all.rp_filter=0; try "rp_filter=0"; T sysctl -q -w net.ipv4.conf.all.rp_filter=2 net.ipv4.conf.wlan0.rp_filter=2
-    T ip rule
-    for ns in sgo-android sgo-tablet sgo-router sgo-inet; do echo "-- $ns"; ip netns exec $ns nft list table inet diagcount 2>&1 | grep -E 'counter|rror'; ip netns exec $ns nft delete table inet diagcount; done
-    echo "-- tablet links:"; T ip -s -br link; T ip neigh
-    echo "-- conntrack:"; T cat /proc/net/nf_conntrack 2>/dev/null | grep 9.9.9.9 | head -5
-    echo "-- inet ns:"; I ip -br addr; I ip route; I ss -ltn
-    T nft insert rule inet sgo_android nat_out ip saddr 192.168.240.0/24 oifname != waydroid0 counter masquerade comment "diag-nomark"
-    if A curl -sf --max-time 5 http://9.9.9.9/static/hotspot.txt >/dev/null 2>&1; then echo "DIAG: WORKS with masquerade without mark match"; else echo "DIAG: fails even without mark match"; fi
-    T nft list chain inet sgo_android nat_out
-    T nft -a list chain inet sgo_android nat_out | awk '/diag-nomark/{print $NF}' | while read -r h; do T nft delete rule inet sgo_android nat_out handle "$h"; done
-    T nft add table ip diagnat; T nft 'add chain ip diagnat post { type nat hook postrouting priority srcnat - 5; }'
-    T nft add rule ip diagnat post ip saddr 192.168.240.0/24 oifname != waydroid0 counter masquerade
-    if A curl -sf --max-time 5 http://9.9.9.9/static/hotspot.txt >/dev/null 2>&1; then echo "DIAG: WORKS with ip-family nat at srcnat-5"; else echo "DIAG: fails with ip-family nat"; fi
-    T nft list table ip diagnat; T nft delete table ip diagnat
-    echo "-- router/inet counters:"; R ip -s -br link; I ip -s -br link; I ip route
-    for k in bridge-nf-call-iptables bridge-nf-call-ip6tables; do T sysctl -q -w net.bridge.$k=1 2>/dev/null || true; done
+    echo "kernel: $(uname -r)"; T ip rule; T ip route
+    T sysctl -a 2>/dev/null | grep -E 'rp_filter|ip_forward' || true
+    T nstat -az 2>/dev/null | grep -E 'ReversePath|InNoRoutes|OutNoRoutes' || true
+    T nft list ruleset 2>&1 | grep -E 'counter packets [1-9]' || true
     echo "---- END DIAGNOSTICS ----"
 fi
 expect_fail "Android -> router 192.168.50.1:80" A timeout 6 python3 "$WORK/tcp.py" 192.168.50.1 80

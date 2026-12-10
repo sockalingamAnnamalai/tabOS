@@ -73,6 +73,7 @@ rules_ok() {
 }
 
 lan_sync() {
+    relax_rp_filter
     # Collect every subnet on non-Android interfaces plus specific routes (/8 or
     # longer, so VPN "split default" routes don't block the whole internet).
     local elems
@@ -155,9 +156,21 @@ lockdown() {
     fi
 }
 
+# The fail-closed rule "iif waydroid0 unreachable" makes the kernel's
+# reverse-path filter (Fedora default rp_filter=2) drop internet replies to
+# Android on current kernels. Loose rp_filter adds nothing on a host with a
+# default route, and Android spoofing is handled in nftables (sgo-deny: spoofed).
+relax_rp_filter() {
+    local f
+    for f in /proc/sys/net/ipv4/conf/*/rp_filter; do
+        [ -w "$f" ] && echo 0 > "$f" 2>/dev/null || true
+    done
+}
+
 start() {
     ensure_run_dir
     sysctl -q -w net.ipv4.ip_forward=1
+    relax_rp_filter
     load_firewall
     install_rules
     lan_sync
@@ -172,6 +185,7 @@ start() {
 recover() {
     ensure_run_dir
     log "recovering: reloading firewall from the system image"
+    relax_rp_filter
     load_firewall
     install_rules
     lan_sync

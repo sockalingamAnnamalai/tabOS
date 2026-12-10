@@ -3,7 +3,11 @@
 
 set -euo pipefail
 set -E
-trap 'rc=$?; printf "\n!!! [sgo-build] FAILED (exit %s) in %s line %s: %s\n" "$rc" "${BASH_SOURCE[0]##*/}" "$LINENO" "$BASH_COMMAND" >&2' ERR
+on_error() {
+    local rc=$? src=${BASH_SOURCE[1]:-script}
+    printf '\n!!! [sgo-build] FAILED (exit %s) in %s line %s: %s\n' "$rc" "${src##*/}" "${BASH_LINENO[0]}" "$BASH_COMMAND" >&2
+}
+trap on_error ERR
 
 log() { printf '\n==> [sgo-build] %s\n' "$*"; }
 die() { printf '\n!!! [sgo-build] ERROR: %s\n' "$*" >&2; exit 1; }

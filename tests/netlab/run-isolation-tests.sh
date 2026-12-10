@@ -150,8 +150,23 @@ if ! A curl -sf --max-time 5 http://9.9.9.9/static/hotspot.txt >/dev/null 2>&1; 
     if A curl -sf --max-time 5 http://9.9.9.9/static/hotspot.txt >/dev/null 2>&1; then echo "DIAG: internet WORKS with bridge-nf-call disabled"; else echo "DIAG: still no internet with bridge-nf-call disabled"; fi
     T nft list chain inet sgo_android classify; T nft list chain inet sgo_host forward
     echo "-- nat_out after attempt:"; T nft list chain inet sgo_android nat_out
+    set +e +o pipefail
+    for ns in sgo-tablet sgo-router sgo-inet; do
+        ip netns exec $ns nft -f - <<'NFT'
+table inet diagcount {
+  chain pre { type filter hook prerouting priority -400; policy accept;
+    tcp dport 80 ip daddr 9.9.9.9 counter comment "syn-in"
+    tcp sport 80 ip saddr 9.9.9.9 counter comment "reply-in" }
+  chain post { type filter hook postrouting priority 400; policy accept;
+    tcp dport 80 ip daddr 9.9.9.9 counter comment "syn-out"
+    tcp sport 80 ip saddr 9.9.9.9 counter comment "reply-out" }
+}
+NFT
+    done
+    A curl -sf --max-time 5 http://9.9.9.9/static/hotspot.txt >/dev/null 2>&1; echo "curl exit=$?"
+    for ns in sgo-tablet sgo-router sgo-inet; do echo "-- $ns"; ip netns exec $ns nft list table inet diagcount | grep -E 'counter'; ip netns exec $ns nft delete table inet diagcount; done
     echo "-- conntrack:"; T cat /proc/net/nf_conntrack 2>/dev/null | grep 9.9.9.9 | head -5
-    echo "-- nat hooks in tablet ns:"; T nft list hooks 2>/dev/null | sed -n '/postrouting/,/^}/p' | head -20
+    echo "-- inet ns:"; I ip -br addr; I ip route; I ss -ltn
     T nft insert rule inet sgo_android nat_out ip saddr 192.168.240.0/24 oifname != waydroid0 counter masquerade comment "diag-nomark"
     if A curl -sf --max-time 5 http://9.9.9.9/static/hotspot.txt >/dev/null 2>&1; then echo "DIAG: WORKS with masquerade without mark match"; else echo "DIAG: fails even without mark match"; fi
     T nft list chain inet sgo_android nat_out

@@ -171,6 +171,12 @@ if ! A curl -sf --max-time 5 http://9.9.9.9/static/hotspot.txt >/dev/null 2>&1; 
     sleep 3
     echo "-- trace:"; grep -vE '^\s*$' "$WORK/trace.txt" | grep -E 'rule|verdict|policy|packet:' | head -40
     echo "-- nstat:"; T nstat 2>/dev/null | head -30
+    try() { if A curl -sf --max-time 4 http://9.9.9.9/static/hotspot.txt >/dev/null 2>&1; then echo "EXP $1: WORKS"; else echo "EXP $1: fails"; fi; }
+    T ip rule del pref 1001; try "without unreachable rule 1001"; T ip rule add pref 1001 iif waydroid0 unreachable
+    T ip rule del pref 1000; T ip rule del pref 1001; try "without both rules"; T ip rule add pref 1000 iif waydroid0 fwmark 0x5347 lookup main; T ip rule add pref 1001 iif waydroid0 unreachable
+    T sysctl -q -w net.ipv4.conf.all.src_valid_mark=1; try "src_valid_mark=1"; T sysctl -q -w net.ipv4.conf.all.src_valid_mark=0
+    T sysctl -q -w net.ipv4.conf.wlan0.rp_filter=0 net.ipv4.conf.all.rp_filter=0; try "rp_filter=0"; T sysctl -q -w net.ipv4.conf.all.rp_filter=2 net.ipv4.conf.wlan0.rp_filter=2
+    T ip rule
     for ns in sgo-android sgo-tablet sgo-router sgo-inet; do echo "-- $ns"; ip netns exec $ns nft list table inet diagcount 2>&1 | grep -E 'counter|rror'; ip netns exec $ns nft delete table inet diagcount; done
     echo "-- tablet links:"; T ip -s -br link; T ip neigh
     echo "-- conntrack:"; T cat /proc/net/nf_conntrack 2>/dev/null | grep 9.9.9.9 | head -5

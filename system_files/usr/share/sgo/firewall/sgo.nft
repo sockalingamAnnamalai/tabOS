@@ -71,10 +71,15 @@ table inet sgo_android {
 
     # Classify Android traffic before routing. Only eligible packets get the mark.
     # Broadcast/multicast are denied by address (blocked4/connected4), not by
-    # packet type, which is unreliable when br_netfilter is loaded.
+    # packet type. With br_netfilter loaded, this hook sees the bridge *port*
+    # as the input device, so Android is also recognised by its source subnet.
     chain prerouting {
         type filter hook prerouting priority mangle; policy accept;
-        iifname != $ANDROID_IF return
+        iifname $ANDROID_IF jump classify
+        iifname != $ANDROID_IF ip saddr $ANDROID_NET4 jump classify
+    }
+
+    chain classify {
         meta mark set 0
         meta nfproto ipv6 counter return comment "sgo-class: ipv6"
         ip daddr @blocked4 counter return comment "sgo-class: private"

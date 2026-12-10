@@ -32,6 +32,10 @@ for u in bootc-fetch-apply-updates.timer bootc-fetch-apply-updates.service rpm-o
          fwupd.service fwupd-refresh.timer fwupd-refresh.service; do
     systemctl mask "$u" >/dev/null 2>&1 && log "masked $u"
 done
+# KDE's first-run wizard (plasma-setup) would replace the touch session with an
+# account-creation wizard and create an admin user. Phase 1 uses the
+# preconfigured "tablet" user instead.
+systemctl mask plasma-setup.service >/dev/null 2>&1 && log "masked plasma-setup.service"
 
 log "Version stamp"
 install -d /usr/share/sgo

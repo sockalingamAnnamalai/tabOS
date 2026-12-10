@@ -45,7 +45,7 @@ done
 for u in firewalld.service waydroid-container.service; do
     chk "$u not enabled at boot" bash -c "! systemctl is-enabled $u 2>/dev/null | grep -qx enabled"
 done
-for u in bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer fwupd.service; do
+for u in bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer fwupd.service plasma-setup.service; do
     chk "$u masked or absent" bash -c "s=\$(systemctl is-enabled $u 2>&1); [ \"\$s\" = masked ] || ! systemctl cat $u"
 done
 chk "waydroid container gated by guard" grep -q 'sgo-android-guard verify' /usr/lib/systemd/system/waydroid-container.service.d/50-sgo-guard.conf

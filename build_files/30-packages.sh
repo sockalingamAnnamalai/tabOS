@@ -13,13 +13,19 @@ PACKAGES=(
   kdialog                # simple dialogs for Android setup / warnings
   nftables               # firewall tooling (also required by waydroid)
   python3                # self-test and helper scripts
+  rsms-inter-fonts       # clean UI font (tablet look)
+  papirus-icon-theme     # consistent, rounded app icons (tablet look)
+  swayidle               # idle trigger for the ambient screen
 )
 
 pkg_install "${PACKAGES[@]}"
 require_rpm plasma-mobile plasma-keyboard iio-sensor-proxy waydroid thermald \
-            cloud-utils-growpart kdialog nftables python3 lxc dnsmasq
+            cloud-utils-growpart kdialog nftables python3 lxc dnsmasq \
+            rsms-inter-fonts papirus-icon-theme swayidle
 
 [ -f /usr/share/wayland-sessions/plasma-mobile.desktop ] || die "Plasma Mobile session file missing"
+command -v plasmawindowed >/dev/null || die "plasmawindowed missing (needed by the ambient screen)"
+command -v plasma-apply-wallpaperimage >/dev/null || die "plasma-apply-wallpaperimage missing"
 [ -f /usr/share/applications/org.kde.plasma.keyboard.desktop ] || die "plasma-keyboard desktop file missing"
 [ -x /usr/lib/waydroid/data/scripts/waydroid-net.sh ] || [ -f /usr/lib/waydroid/data/scripts/waydroid-net.sh ] \
   || die "waydroid network script missing"

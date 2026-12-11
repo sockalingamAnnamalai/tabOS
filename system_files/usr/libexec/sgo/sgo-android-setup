@@ -15,7 +15,7 @@ mkdir -p "$RUN_DIR"
 step() { echo "STEP $1/5 $2" > "$STATUS"; echo "== $2"; }
 fail() { echo "FAILED $*" > "$STATUS"; echo "FAILED: $*" >&2; exit 1; }
 
-initialized() { [ -f /var/lib/waydroid/waydroid.cfg ] && ls /var/lib/waydroid/images/system.img >/dev/null 2>&1; }
+initialized() { [ -f /var/lib/waydroid/waydroid.cfg ] && [ -s /var/lib/waydroid/images/system.img ] && [ -s /var/lib/waydroid/images/vendor.img ]; }
 
 step 1 "Checking Android status"
 if initialized; then

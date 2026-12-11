@@ -1,0 +1,4 @@
+# Phase 1 has no password, so a lock screen protects nothing and only gets in the way.
+[Daemon]
+Autolock=false
+LockOnResume=false

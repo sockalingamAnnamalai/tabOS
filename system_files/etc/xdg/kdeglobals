@@ -1,0 +1,14 @@
+# Surface Go Tablet OS defaults (users can change them in Settings).
+[General]
+font=Inter,11,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+menuFont=Inter,11,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+toolBarFont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+smallestReadableFont=Inter,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+fixed=Noto Sans Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+
+[Icons]
+Theme=Papirus
+
+[KDE]
+# Slightly quicker animations feel snappier on touch.
+AnimationDurationFactor=0.7

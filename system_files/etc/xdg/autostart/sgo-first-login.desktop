@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Tablet first-login setup
+Exec=/usr/libexec/sgo/sgo-first-login
+NoDisplay=true
+X-KDE-autostart-phase=2

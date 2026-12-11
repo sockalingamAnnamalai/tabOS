@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Ambient screen (idle trigger)
+Exec=/usr/libexec/sgo/sgo-ambient-idle
+NoDisplay=true
+X-KDE-autostart-phase=2

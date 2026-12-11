@@ -42,3 +42,8 @@ Anyone with the stick can read its contents.
 
 **Performance**
 - Targets are set, but no numbers are measured yet.
+
+**Ambient screen (0.2, experimental)**
+- The automatic idle trigger relies on the compositor's idle notifications; if they are unavailable, open "Ambient screen" by hand.
+- The Surface Go has an LCD, so a black screen saves power only through lower brightness. Battery impact is not measured yet.
+- Weather requests send the chosen town's coordinates to Open-Meteo; headline requests contact the four news sites. Nothing else is sent.

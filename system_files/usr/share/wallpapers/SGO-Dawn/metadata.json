@@ -1,0 +1,8 @@
+{
+    "KPlugin": {
+        "Authors": [{ "Name": "Surface Go Tablet OS" }],
+        "Id": "SGO-Dawn",
+        "License": "CC0-1.0",
+        "Name": "Dawn"
+    }
+}

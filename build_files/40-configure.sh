@@ -37,6 +37,20 @@ done
 # preconfigured "tablet" user instead.
 systemctl mask plasma-setup.service >/dev/null 2>&1 && log "masked plasma-setup.service"
 
+log "Tablet UX: hide duplicate launchers and first-run prompts"
+# Waydroid's own launchers bypass the security check in "Android"; keep only ours.
+for f in /usr/share/applications/Waydroid.desktop /usr/share/applications/waydroid.market.desktop; do
+    if [ -f "$f" ]; then
+        sed -i '/^NoDisplay=/d' "$f"
+        sed -i '0,/^\[Desktop Entry\]/s//[Desktop Entry]\nNoDisplay=true/' "$f"
+        log "hidden $(basename "$f")"
+    fi
+done
+# Record "no" for Fedora's third-party repository question (needs admin; Phase 1 has none).
+if command -v fedora-third-party >/dev/null; then
+    fedora-third-party disable >/dev/null 2>&1 && log "third-party repositories: disabled (no prompt)" || true
+fi
+
 log "Version stamp"
 install -d /usr/share/sgo
 cat > /usr/share/sgo/version <<EOV

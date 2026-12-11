@@ -55,6 +55,13 @@ chk "internal disks hidden from desktop" test -f /usr/lib/udev/rules.d/60-sgo-hi
 chk "zram configured (zstd)" grep -q 'compression-algorithm = zstd' /etc/systemd/zram-generator.conf
 chk "no installer (anaconda) in image" bash -c '! rpm -q anaconda-core'
 chk "no SSH server enabled" bash -c '! systemctl is-enabled sshd.service 2>/dev/null | grep -qx enabled'
+chk "Waydroid's own launcher hidden" grep -qx 'NoDisplay=true' /usr/share/applications/Waydroid.desktop
+chk "lock screen off by default (no password in Phase 1)" grep -qx 'LockOnResume=false' /etc/xdg/kscreenlockerrc
+chk "ambient screen installed" test -f /usr/share/plasma/plasmoids/org.sgo.ambient/contents/ui/main.qml
+chk "ambient launcher executable" test -x /usr/bin/sgo-ambient
+chk "tablet font and icons installed" bash -c 'rpm -q rsms-inter-fonts papirus-icon-theme >/dev/null'
+chk "wallpaper installed" test -f /usr/share/wallpapers/SGO-Dawn/contents/images/1800x1200.svg
+chk "android launcher waits for boot" grep -q 'sys.boot_completed' /usr/bin/sgo-android
 chk "no secrets/keys baked in" bash -c '! ls /etc/ssh/ssh_host_*key 2>/dev/null | grep -q .'
 echo "== Image size: $(du -sxh / 2>/dev/null | cut -f1) (uncompressed root)"
 [ "$fails" -eq 0 ] && echo "IMAGE CHECKS: ALL PASSED" || echo "IMAGE CHECKS: $fails FAILED"

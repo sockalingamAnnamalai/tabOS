@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "Surface Go Tablet OS" }],
+        "Category": "Date and Time",
+        "Description": "Low-power black and white idle screen: clock, weather and world headlines",
+        "Icon": "preferences-desktop-screensaver",
+        "Id": "org.sgo.ambient",
+        "License": "GPL-2.0-or-later",
+        "Name": "Ambient screen",
+        "Version": "0.2"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

@@ -1,0 +1,10 @@
+#!/usr/bin/bash
+# One-time per-user look-and-feel setup on first login (wallpaper).
+# System-wide defaults (font, icons, shell settings) live in /etc/xdg.
+done_file="${XDG_CONFIG_HOME:-$HOME/.config}/sgo/first-login-done"
+[ -f "$done_file" ] && exit 0
+sleep 8   # let the shell finish starting
+plasma-apply-wallpaperimage /usr/share/wallpapers/SGO-Dawn >/dev/null 2>&1 \
+  || plasma-apply-wallpaperimage /usr/share/wallpapers/SGO-Dawn/contents/images/1800x1200.svg >/dev/null 2>&1 \
+  || exit 0   # try again next login
+mkdir -p "$(dirname "$done_file")" && touch "$done_file"

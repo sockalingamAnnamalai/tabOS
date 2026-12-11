@@ -1,0 +1,5 @@
+#!/usr/bin/bash
+# Show the ambient screen after 2 minutes without touch (on the charger by default).
+# Needs the compositor's idle-notify support; if it is missing this simply exits.
+command -v swayidle >/dev/null || exit 0
+exec swayidle -w timeout 120 '/usr/bin/sgo-ambient --auto'

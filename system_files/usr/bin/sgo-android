@@ -1,68 +1,126 @@
 #!/usr/bin/bash
 # Android launcher for Surface Go Tablet OS (runs as the logged-in user).
-#   sgo-android open      set up if needed, run the security self-test, open Android
+#   sgo-android open      set up if needed, start Android, run the security self-test, open Android
 #   sgo-android status    show Android network security status
 #   sgo-android recover   restore network isolation and re-test
 #   sgo-android alert     warning shown when Android's network is locked down
+#
+# Startup order (each step must succeed before the next):
+#   lockdown? -> offer recovery
+#   not installed / download running -> show the download progress
+#   container stopped -> start it through sgo-android-setup.service (allowed without admin)
+#   session stopped -> start it and wait until Android has finished booting
+#   security self-test (skipped if one passed recently in this Android session)
+#   open the Android window; Android keeps running in the background afterwards
 set -uo pipefail
 RUN_DIR=/run/sgo
 TITLE="Android"
+BOOT_TIMEOUT=${SGO_ANDROID_BOOT_TIMEOUT:-900}   # seconds; slow USB 2.0 sticks need several minutes
+SELFTEST_MAX_AGE=1800                           # seconds a passing self-test stays valid
 
 dlg() { kdialog --title "$TITLE" "$@"; }
 QDBUS=$(command -v qdbus6 || command -v qdbus-qt6 || command -v qdbus || echo true)
 
-lockdown_reason() { [ -f "$RUN_DIR/android-lockdown" ] && tail -n1 "$RUN_DIR/android-lockdown"; }
-
-run_unit() { # start an allowed system unit and wait for it
-    systemctl start "$1"
+# ---- progress window (kdialog progress bar driven over D-Bus) ----
+PROG=""
+progress_open() { PROG=$(dlg --progressbar "$1" "$2" 2>/dev/null) || PROG=""; }
+progress_set() { # value label
+    [ -n "$PROG" ] || return 0
+    # shellcheck disable=SC2086  # PROG is "service path", two words
+    $QDBUS $PROG Set "" value "$1" >/dev/null 2>&1
+    # shellcheck disable=SC2086
+    [ -n "${2:-}" ] && $QDBUS $PROG setLabelText "$2" >/dev/null 2>&1
+    return 0
 }
+progress_close() {
+    # shellcheck disable=SC2086
+    [ -n "$PROG" ] && $QDBUS $PROG close >/dev/null 2>&1
+    PROG=""
+}
+trap progress_close EXIT
 
-setup_android() {
-    dlg --yesno "Android isn't set up yet.\n\nDownload Android now? It needs about 1 GB over Wi-Fi and 4 GB of free space.\n\nNo Google apps are included." \
-        --yes-label "Download" --no-label "Not now" || return 1
-    systemctl start --no-block sgo-android-setup.service
-    local ref
-    ref=$(dlg --progressbar "Preparing Android…" 5) || true
-    local last=""
-    while :; do
-        local s; s=$(cat "$RUN_DIR/android-setup.status" 2>/dev/null || true)
+lockdown_reason() { [ -f "$RUN_DIR/android-lockdown" ] && tail -n1 "$RUN_DIR/android-lockdown"; }
+installed() {
+    [ -f /var/lib/waydroid/waydroid.cfg ] &&
+    [ -s /var/lib/waydroid/images/system.img ] &&
+    [ -s /var/lib/waydroid/images/vendor.img ]
+}
+setup_running() { systemctl is-active --quiet sgo-android-setup.service ||
+                  [ "$(systemctl show -p ActiveState --value sgo-android-setup.service)" = activating ]; }
+container_running() { systemctl is-active --quiet waydroid-container.service; }
+session_running() { waydroid status 2>/dev/null | grep -q "Session:.*RUNNING"; }
+booted() { [ "$(waydroid prop get sys.boot_completed 2>/dev/null | tr -d '[:space:]')" = 1 ]; }
+
+# Follow sgo-android-setup.service until DONE/FAILED. Starts it unless already running.
+run_setup() { # label-for-first-step
+    setup_running || systemctl start --no-block sgo-android-setup.service || return 1
+    progress_open "$1" 5
+    local last="" s
+    for _ in $(seq 1 3000); do
+        s=$(cat "$RUN_DIR/android-setup.status" 2>/dev/null || true)
         if [ "$s" != "$last" ] && [[ "$s" == STEP* ]]; then
             local n=${s#STEP }; n=${n%%/*}
-            [ -n "$ref" ] && $QDBUS $ref Set "" value "$n" >/dev/null 2>&1
-            [ -n "$ref" ] && $QDBUS $ref setLabelText "${s#STEP ?/5 }" >/dev/null 2>&1
+            progress_set "$n" "${s#STEP ?/5 }"
             last="$s"
         fi
         case "$s" in
-            DONE*) [ -n "$ref" ] && $QDBUS $ref close >/dev/null 2>&1; return 0 ;;
-            FAILED*) [ -n "$ref" ] && $QDBUS $ref close >/dev/null 2>&1
-                     dlg --error "Android setup failed:\n\n${s#FAILED }"; return 1 ;;
+            DONE*) progress_close; return 0 ;;
+            FAILED*) progress_close; dlg --error "Android setup failed:\n\n${s#FAILED }"; return 1 ;;
         esac
-        if ! systemctl is-active --quiet sgo-android-setup.service && [[ "$s" != DONE* && "$s" != FAILED* ]] && [ -n "$last" ]; then
+        if ! setup_running; then
             sleep 2; s=$(cat "$RUN_DIR/android-setup.status" 2>/dev/null || true)
-            [[ "$s" == DONE* ]] && { [ -n "$ref" ] && $QDBUS $ref close >/dev/null 2>&1; return 0; }
-            [ -n "$ref" ] && $QDBUS $ref close >/dev/null 2>&1
-            dlg --error "Android setup stopped unexpectedly. Try again."; return 1
+            [[ "$s" == DONE* ]] && { progress_close; return 0; }
+            progress_close
+            dlg --error "Android setup stopped unexpectedly. Tap Android to try again."
+            return 1
         fi
         sleep 1
     done
+    progress_close; return 1
 }
 
-wait_running() {
+install_android() {
+    if ! setup_running; then
+        dlg --yesno "Android isn't set up yet.\n\nDownload Android now? It needs about 1 GB over Wi-Fi and 4 GB of free space.\n\nNo Google apps are included." \
+            --yes-label "Download" --no-label "Not now" || return 1
+    fi
+    run_setup "Preparing Android…"
+}
 
-    for _ in $(seq 1 90); do
-        waydroid status 2>/dev/null | grep -q "Session:.*RUNNING" && \
-        waydroid status 2>/dev/null | grep -q "Container:.*RUNNING" && return 0
-        sleep 1
+start_session() {
+    progress_open "Starting Android…\nThe first start can take several minutes." "$BOOT_TIMEOUT"
+    session_running || (setsid waydroid session start >/dev/null 2>&1 &)
+    local t=0
+    while [ "$t" -lt "$BOOT_TIMEOUT" ]; do
+        if session_running && booted; then
+            progress_close
+            # Each Android app can open in its own window (takes effect from the next start).
+            waydroid prop set persist.waydroid.multi_windows true >/dev/null 2>&1 || true
+            return 0
+        fi
+        sleep 3; t=$((t + 3)); progress_set "$t"
     done
+    progress_close
+    dlg --error "Android didn't finish starting within $((BOOT_TIMEOUT / 60)) minutes.\n\nTap Android to try again, or restart the tablet."
     return 1
 }
 
+recent_selftest_pass() {
+    local f="$RUN_DIR/selftest.txt"
+    [ -f "$f" ] && head -n1 "$f" | grep -q '^PASS' || return 1
+    [ $(( $(date +%s) - $(stat -c %Y "$f") )) -lt "$SELFTEST_MAX_AGE" ]
+}
+
 security_check() {
+    recent_selftest_pass && return 0
+    progress_open "Checking that Android can't reach your home network…" 0
     if ! systemctl start sgo-android-selftest.service; then
+        progress_close
         waydroid session stop >/dev/null 2>&1
         dlg --error "Android was stopped for your safety.\n\nThe network security check failed, so Android could have reached devices on your home network.\n\nOpen \"Android network security\" to try a recovery, or restart the tablet."
         return 1
     fi
+    progress_close
 }
 
 open_android() {
@@ -70,13 +128,15 @@ open_android() {
         dlg --warningyesno "Android's network is locked down for your safety.\n\nReason: $r\n\nTry to restore protection now?" --yes-label "Restore" --no-label "Cancel" || return 1
         recover || return 1
     fi
-    if [ ! -f /var/lib/waydroid/waydroid.cfg ]; then
-        setup_android || return 1
+    if setup_running || ! installed; then
+        install_android || return 1
     fi
-    if ! waydroid status 2>/dev/null | grep -q "Session:.*RUNNING"; then
-        (waydroid session start >/dev/null 2>&1 &)
-        wait_running || { dlg --error "Android didn't start. Try again, or restart the tablet."; return 1; }
-        waydroid prop set persist.waydroid.multi_windows true >/dev/null 2>&1 || true
+    if ! container_running; then
+        # Once installed, the setup task only re-checks isolation and starts the container.
+        run_setup "Preparing Android…" || return 1
+    fi
+    if ! session_running || ! booted; then
+        start_session || return 1
     fi
     security_check || return 1
     exec waydroid show-full-ui
@@ -85,7 +145,7 @@ open_android() {
 status() {
     local guard self
     guard=$(/usr/libexec/sgo/sgo-android-guard status 2>/dev/null || echo "unknown")
-    self=$(head -n1 "$RUN_DIR/selftest.txt" 2>/dev/null || echo "not run yet (it runs each time Android opens)")
+    self=$(head -n1 "$RUN_DIR/selftest.txt" 2>/dev/null || echo "not run yet (it runs when Android starts)")
     dlg --msgbox "Android network protection\n\nStatus: $guard\nLast security check: $self\n\nAndroid apps can use the internet but cannot reach your router, TV, printer or other devices on your home network."
 }
 

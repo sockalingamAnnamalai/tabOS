@@ -1,0 +1,11 @@
+# Surface Go Tablet OS defaults for the touch shell.
+[General]
+# Swipe gestures instead of on-screen navigation buttons.
+navigationPanelEnabled=false
+gesturePanelEnabled=true
+showBatteryPercentage=true
+dateInStatusBar=true
+animationsEnabled=true
+# The Surface Go has no vibration motor.
+vibrationsEnabled=false
+notificationVibrationsEnabled=false

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Ambient screen
+Comment=Low-power clock, weather and world headlines (tap to close)
+Exec=sgo-ambient
+Icon=preferences-desktop-screensaver
+Categories=Utility;
+Terminal=false

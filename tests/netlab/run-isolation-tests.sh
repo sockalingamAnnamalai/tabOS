@@ -77,6 +77,9 @@ R ip addr add 192.168.50.10/24 dev lan0
 R ip -6 addr add fd50::1/64 dev lan0 nodad
 R ip -6 addr add fd50::10/64 dev lan0 nodad
 R ip link set lan0 up
+# Like real home routers: the IPv6 default route points at the router's link-local address.
+R ip -6 addr add fe80::1/64 dev lan0 nodad
+T ip -6 route add default via fe80::1 dev wlan0
 R sysctl -q -w net.ipv4.ip_forward=1
 
 # Router uplink to "the internet"

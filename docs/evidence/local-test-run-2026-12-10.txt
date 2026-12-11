@@ -1,3 +1,4 @@
+STATIC CHECKS: ALL PASSED
 == Building lab network
 == Sanity: without any firewall, Android CAN reach the LAN (proves the lab is real)
   [PASS] baseline: Android -> NAS 192.168.50.10:80 reachable before protection
@@ -31,16 +32,19 @@
 [PASS] Android -> router/gateway 192.168.50.1:80: probe='ERR OSError [Errno 101] Network is unreachable' firewall_counted=1 leaks_total=0
 [PASS] Android -> router/gateway 192.168.50.1:443: probe='ERR OSError [Errno 101] Network is unreachable' firewall_counted=1 leaks_total=0
 [PASS] Android -> router/gateway 192.168.50.1:22: probe='ERR TimeoutError timed out' firewall_counted=4 leaks_total=0
-[PASS] Android -> local subnet 192.168.50.0/24 (192.168.50.1:80): probe='ERR OSError [Errno 101] Network is unreachable' firewall_counted=1 leaks_total=0
-[PASS] Android -> local subnet 11.22.33.0/24 (11.22.33.1:80): probe='ERR TimeoutError timed out' firewall_counted=3 leaks_total=0
-[PASS] Android -> private range 10.0.0.1:80: probe='ERR TimeoutError timed out' firewall_counted=3 leaks_total=0
+[PASS] Android -> router/gateway fe80::1:80 (IPv6 link-local): probe='ERR TimeoutError timed out' leaks_total=0 (link-local: not forwardable)
+[PASS] Android -> router/gateway fe80::1:443 (IPv6 link-local): probe='ERR TimeoutError timed out' leaks_total=0 (link-local: not forwardable)
+[PASS] Android -> router/gateway fe80::1:22 (IPv6 link-local): probe='ERR TimeoutError timed out' leaks_total=0 (link-local: not forwardable)
+[PASS] Android -> local subnet 192.168.50.0/24 (192.168.50.1:80): probe='ERR OSError [Errno 101] Network is unreachable' firewall_counted=3 leaks_total=0
+[PASS] Android -> local subnet 11.22.33.0/24 (11.22.33.1:80): probe='ERR OSError [Errno 101] Network is unreachable' firewall_counted=1 leaks_total=0
+[PASS] Android -> private range 10.0.0.1:80: probe='ERR TimeoutError timed out' firewall_counted=5 leaks_total=0
 [PASS] Android -> private range 172.16.0.1:80: probe='ERR OSError [Errno 101] Network is unreachable' firewall_counted=1 leaks_total=0
 [PASS] Android -> private range 192.168.0.1:80: probe='ERR TimeoutError timed out' firewall_counted=3 leaks_total=0
 [PASS] Android -> private range 192.168.1.1:80: probe='ERR TimeoutError timed out' firewall_counted=3 leaks_total=0
 [PASS] Android -> private range 100.64.0.1:80: probe='ERR OSError [Errno 101] Network is unreachable' firewall_counted=1 leaks_total=0
 [PASS] Android -> private range 169.254.169.254:80: probe='ERR TimeoutError timed out' firewall_counted=3 leaks_total=0
-[PASS] Android -> tablet IPv6 fd50::23:80: probe='ERR TimeoutError timed out' firewall_counted=6 leaks_total=0
-[PASS] Android -> tablet link-local fe80::7088:cfff:fea5:b230: probe='ERR TimeoutError timed out' firewall_counted=6 leaks_total=0
+[PASS] Android -> tablet IPv6 fd50::23:80: probe='ERR TimeoutError timed out' firewall_counted=7 leaks_total=0
+[PASS] Android -> tablet link-local fe80::9084:eeff:fe69:d517: probe='ERR TimeoutError timed out' firewall_counted=6 leaks_total=0
 [PASS] Android -> mDNS multicast 224.0.0.251:5353: probe='SENT' firewall_counted=1 leaks_total=0
 [PASS] Android -> SSDP multicast 239.255.255.250:1900: probe='SENT' firewall_counted=1 leaks_total=0
 [PASS] Android -> broadcast 255.255.255.255:9: probe='SENT' firewall_counted=2 leaks_total=0
@@ -81,16 +85,19 @@ sgo-android-guard: recovered
 [PASS] Android -> router/gateway 192.168.50.1:80: probe='ERR OSError [Errno 101] Network is unreachable' firewall_counted=1 leaks_total=0
 [PASS] Android -> router/gateway 192.168.50.1:443: probe='ERR OSError [Errno 101] Network is unreachable' firewall_counted=1 leaks_total=0
 [PASS] Android -> router/gateway 192.168.50.1:22: probe='ERR TimeoutError timed out' firewall_counted=3 leaks_total=0
-[PASS] Android -> local subnet 192.168.50.0/24 (192.168.50.1:80): probe='ERR OSError [Errno 101] Network is unreachable' firewall_counted=1 leaks_total=0
-[PASS] Android -> local subnet 11.22.33.0/24 (11.22.33.1:80): probe='ERR TimeoutError timed out' firewall_counted=3 leaks_total=0
-[PASS] Android -> private range 10.0.0.1:80: probe='ERR OSError [Errno 101] Network is unreachable' firewall_counted=3 leaks_total=0
-[PASS] Android -> private range 172.16.0.1:80: probe='ERR TimeoutError timed out' firewall_counted=3 leaks_total=0
+[PASS] Android -> router/gateway fe80::1:80 (IPv6 link-local): probe='ERR TimeoutError timed out' leaks_total=0 (link-local: not forwardable)
+[PASS] Android -> router/gateway fe80::1:443 (IPv6 link-local): probe='ERR TimeoutError timed out' leaks_total=0 (link-local: not forwardable)
+[PASS] Android -> router/gateway fe80::1:22 (IPv6 link-local): probe='ERR TimeoutError timed out' leaks_total=0 (link-local: not forwardable)
+[PASS] Android -> local subnet 192.168.50.0/24 (192.168.50.1:80): probe='ERR OSError [Errno 101] Network is unreachable' firewall_counted=2 leaks_total=0
+[PASS] Android -> local subnet 11.22.33.0/24 (11.22.33.1:80): probe='ERR OSError [Errno 101] Network is unreachable' firewall_counted=1 leaks_total=0
+[PASS] Android -> private range 10.0.0.1:80: probe='ERR TimeoutError timed out' firewall_counted=4 leaks_total=0
+[PASS] Android -> private range 172.16.0.1:80: probe='ERR OSError [Errno 101] Network is unreachable' firewall_counted=1 leaks_total=0
 [PASS] Android -> private range 192.168.0.1:80: probe='ERR TimeoutError timed out' firewall_counted=3 leaks_total=0
-[PASS] Android -> private range 192.168.1.1:80: probe='ERR OSError [Errno 101] Network is unreachable' firewall_counted=1 leaks_total=0
-[PASS] Android -> private range 100.64.0.1:80: probe='ERR TimeoutError timed out' firewall_counted=3 leaks_total=0
+[PASS] Android -> private range 192.168.1.1:80: probe='ERR TimeoutError timed out' firewall_counted=3 leaks_total=0
+[PASS] Android -> private range 100.64.0.1:80: probe='ERR OSError [Errno 101] Network is unreachable' firewall_counted=1 leaks_total=0
 [PASS] Android -> private range 169.254.169.254:80: probe='ERR TimeoutError timed out' firewall_counted=3 leaks_total=0
-[PASS] Android -> tablet IPv6 fd50::23:80: probe='ERR TimeoutError timed out' firewall_counted=3 leaks_total=0
-[PASS] Android -> tablet link-local fe80::848a:e0ff:fe7e:993d: probe='ERR TimeoutError timed out' firewall_counted=6 leaks_total=0
+[PASS] Android -> tablet IPv6 fd50::23:80: probe='ERR TimeoutError timed out' firewall_counted=4 leaks_total=0
+[PASS] Android -> tablet link-local fe80::8453:dff:feb0:1480: probe='ERR TimeoutError timed out' firewall_counted=6 leaks_total=0
 [PASS] Android -> mDNS multicast 224.0.0.251:5353: probe='SENT' firewall_counted=1 leaks_total=0
 [PASS] Android -> SSDP multicast 239.255.255.250:1900: probe='SENT' firewall_counted=1 leaks_total=0
 [PASS] Android -> broadcast 255.255.255.255:9: probe='SENT' firewall_counted=2 leaks_total=0

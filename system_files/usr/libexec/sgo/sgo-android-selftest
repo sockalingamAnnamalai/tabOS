@@ -146,6 +146,16 @@ class Test:
         self.record(name, ok, f"probe={out!r} firewall_counted={counted} leaks_total={leaked}{note}", "negative")
 
 
+    def unreachable_link_local(self, name, addr, port):
+        out = self.probe("tcp", f"{addr}%eth0", port)
+        after = counters()
+        if after is None:
+            self.record(name, False, "isolation table missing", "negative")
+            return
+        leaked = leak_total(after)
+        ok = not out.startswith("CONNECTED") and leaked == 0
+        self.record(name, ok, f"probe={out!r} leaks_total={leaked} (link-local: not forwardable)", "negative")
+
 def host_view():
     """Addresses, gateways and subnets of the tablet outside Android's bridge."""
     addrs = json.loads(run(["ip", "-j", "addr", "show"]).stdout or "[]")
@@ -233,6 +243,14 @@ def main_test(t):
 
     t.blocked(f"Android -> tablet bridge {ANDROID_HOST4}:22", "tcp", ANDROID_HOST4, 22)
     for gw in gws:
+        if gw.lower().startswith("fe80"):
+            # IPv6 link-local gateways (common on home routers) are only valid on
+            # the tablet's own Wi-Fi link and are never forwarded, so Android
+            # cannot reach them by design. Probe from Android's link anyway; the
+            # probe must not connect and nothing may leak.
+            for port in TCP_PORTS:
+                t.unreachable_link_local(f"Android -> router/gateway {gw}:{port} (IPv6 link-local)", gw, port)
+            continue
         for port in TCP_PORTS:
             t.blocked(f"Android -> router/gateway {gw}:{port}", "tcp", gw, port)
     for net in nets4:

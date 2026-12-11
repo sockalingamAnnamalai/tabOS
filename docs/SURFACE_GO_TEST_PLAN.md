@@ -9,16 +9,16 @@ Results are kept separate by where they were obtained. **Physical tests are only
 | Static checks (shellcheck, Python syntax, nftables dry run, permissions, secret scan) | Local Docker 2026-12-10 | **PASS** |
 | Android isolation lab: 31 checks incl. self-test, tamper, fail-closed, recovery | Local Docker 2026-12-10 | **PASS (31/31)**, see `docs/evidence/` |
 | Workflow file parses; actions pinned by SHA | Local | **PASS** |
-| Image build, image checks, disk validation, checksums, manifest | GitHub Actions | **Pending first run** |
+| Image build, image checks, disk validation, checksums, manifest | GitHub Actions run 48676131764 (2026-12-11), both variants | **PASS** |
 
 ## B. Virtualized tests (CI VM: QEMU, UEFI/OVMF, 4 GB RAM)
 
 | Test | Result |
 |---|---|
-| UEFI boot from the disk image | Pending |
-| Autologin + Plasma Mobile shell running | Pending |
-| Firewall active, Android guard "PROTECTED", binderfs present | Pending |
-| Idle RAM and boot time (VM numbers, not tablet numbers) | Pending |
+| UEFI boot from the disk image | **PASS** (stock 7.3.8-300.fc45, surface 7.3.6-1.surface) |
+| Autologin + Plasma shell running | **PASS**: user `tablet`, Wayland session, plasmashell + KWin running. Not yet confirmed visually that it is the *Mobile* shell |
+| Firewall active, Android guard "PROTECTED" | **PASS** (binderfs is mounted later by Waydroid, so not present at boot; expected) |
+| Idle RAM and boot time (VM numbers, not tablet numbers) | ~2.45–2.5 GB "used" of 3.9 GB about 90 s after boot, while startup was still finishing; not a settled idle figure. Boot time not captured yet. Only failed unit: `mcelog` on the surface variant (VM has no machine-check hardware) |
 
 **Can't be validated in a VM:** touch, pen, rotation, Surface Wi-Fi and Bluetooth, battery, audio, suspend, thermals, Secure Boot on Surface firmware, and real Android app launch (Android isn't downloaded in CI).
 

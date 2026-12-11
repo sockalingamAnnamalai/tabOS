@@ -50,3 +50,13 @@ Shut down, unplug the stick, and power on. If you moved USB to the top of the bo
 ## Persistence
 
 Settings, Wi-Fi passwords, Android and its apps are kept on the USB stick across reboots. Anything on the stick is lost if you re-flash it.
+
+## Faster flashing on a Mac (recommended)
+
+Each build also publishes `IMAGE.img.bmap`, a map of the parts of the image that hold data. Most of the 17.5 GB image is empty space. Keep the `.bmap` next to the `.img.xz` and run:
+
+```bash
+bash tools/mac/flash-usb.sh ~/Downloads/IMAGE.img.xz disk4
+```
+
+Replace `disk4` with your stick: run `diskutil list external` to find it. The script refuses anything that isn't an external, removable USB disk. It writes only the data blocks, reads them back, and checks each against the map's SHA-256. balenaEtcher writes the whole image, empty space included.

@@ -17,10 +17,18 @@ partnum=$(cat "/sys/class/block/$(basename "$part")/partition")
 echo "growing /dev/$disk_name partition $partnum (USB)"
 growpart "/dev/$disk_name" "$partnum" || [ $? -eq 1 ]   # exit 1 = already maximal
 fstype=$(findmnt -nvo FSTYPE /sysroot 2>/dev/null || findmnt -nvo FSTYPE /)
+# /sysroot is mounted read-only on bootc systems, so grow through a temporary
+# read-write mount of the same filesystem (btrfs and xfs grow online).
+tmp=/run/sgo-grow
+mkdir -p "$tmp"
 case "$fstype" in
-    btrfs) btrfs filesystem resize max /sysroot 2>/dev/null || btrfs filesystem resize max / ;;
-    xfs) xfs_growfs /sysroot 2>/dev/null || xfs_growfs / ;;
-    ext4) resize2fs "$part" ;;
+    btrfs) mount -o rw "$part" "$tmp"; trap 'umount "$tmp" 2>/dev/null || true' EXIT
+           btrfs filesystem resize max "$tmp" ;;
+    xfs)   mount -o rw "$part" "$tmp"; trap 'umount "$tmp" 2>/dev/null || true' EXIT
+           xfs_growfs "$tmp" ;;
+    ext4)  resize2fs "$part" ;;
+    *)     echo "unknown filesystem '$fstype'; not growing"; exit 0 ;;
 esac
+df -h /sysroot 2>/dev/null | tail -n1
 touch "$mark"
 echo "done"

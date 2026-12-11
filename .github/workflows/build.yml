@@ -82,7 +82,7 @@ jobs:
           df -h /
 
       - name: Install build tools
-        run: sudo apt-get update -q && sudo apt-get install -y -q podman skopeo qemu-system-x86 ovmf xz-utils gdisk mtools
+        run: sudo apt-get update -q && sudo apt-get install -y -q podman skopeo bmap-tools qemu-system-x86 ovmf xz-utils gdisk mtools
 
       - name: Build OS image
         run: |
@@ -156,6 +156,11 @@ jobs:
           set -euo pipefail
           name="${{ steps.ver.outputs.name }}"
           sudo chown "$(id -u):$(id -g)" "$name.img"
+          # Block map: lists the parts of the image that hold data, so flashing
+          # writes and verifies only those (empty space is skipped).
+          bmaptool create -o "$name.img.bmap" "$name.img"
+          echo "image $(stat -c %s "$name.img") bytes, data $(du -B1 "$name.img" | cut -f1) bytes"
+          grep -E 'ImageSize|MappedBlocksCount|BlockSize' "$name.img.bmap"
           xz -T0 -6 --keep "$name.img"
           sha256sum "$name.img.xz" > "$name.img.xz.sha256"
           sha256sum "$name.img" > "$name.img.sha256"
@@ -176,6 +181,7 @@ jobs:
             "image_builder": os.environ["BIB_IMAGE"],
             "image_xz_bytes": os.path.getsize(name + ".img.xz"),
             "image_raw_bytes": os.path.getsize(name + ".img"),
+            "image_data_bytes": os.stat(name + ".img").st_blocks * 512,
             "sha256_img_xz": open(name + ".img.xz.sha256").read().split()[0],
             "packages": len(open("packages.txt").read().split()),
           }
@@ -194,6 +200,7 @@ jobs:
             ${{ steps.ver.outputs.name }}.img.xz
             ${{ steps.ver.outputs.name }}.img.xz.sha256
             ${{ steps.ver.outputs.name }}.img.sha256
+            ${{ steps.ver.outputs.name }}.img.bmap
             ${{ steps.ver.outputs.name }}.manifest.json
 
       - name: Upload logs

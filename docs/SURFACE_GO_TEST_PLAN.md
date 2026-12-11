@@ -30,14 +30,14 @@ For each test, record **Actual result** and **Pass/Fail**. Open a terminal with 
 |---|---|---|---|---|---|---|
 | 1 | USB boot (Volume Down + Power) | Boot menu, then Plasma Mobile within ~60 s | — | Boot order in Surface UEFI; another port/stick; `surface` variant needs Secure Boot off | PASS 2026-12-11 (surface image, Secure Boot off; first Etcher write was corrupt, re-flashed with tools/mac/flash-usb.sh and verified)| PASS |
 | 2 | Windows untouched | Unplug stick → Windows boots normally | — | Enter BitLocker recovery key if asked | | |
-| 3 | Touchscreen | Taps and swipes accurate; multi-finger works | `grep Name /proc/bus/input/devices` | TROUBLESHOOTING → Touch | | |
+| 3 | Touchscreen | Taps and swipes accurate; multi-finger works | `grep Name /proc/bus/input/devices` | TROUBLESHOOTING → Touch | Taps and swipes accurate | PASS 2026-12-11 |
 | 4 | Pen | Draws, pressure works (try a drawing app) | `libinput list-devices` | Try the other kernel variant | | |
 | 5 | Wi-Fi | Networks listed, connects | `nmcli device; dmesg \| grep ath10k` | TROUBLESHOOTING → Wi-Fi | Connects to home Wi-Fi | PASS |
 | 6 | Bluetooth | Finds and pairs a device | `bluetoothctl show` | `rfkill list` | | |
-| 7 | Screen rotation | Rotates portrait ↔ landscape | `monitor-sensor` | TROUBLESHOOTING → Rotation | | |
+| 7 | Screen rotation | Rotates portrait ↔ landscape | `monitor-sensor` | TROUBLESHOOTING → Rotation | Rotates | PASS 2026-12-11 |
 | 8 | Battery | Correct % and charging state | `upower -d` | Diagnostics | | |
 | 9 | Audio | Sound plays, volume keys work | `wpctl status` | Diagnostics | | |
-| 10 | On-screen keyboard | Appears in text fields | — | TROUBLESHOOTING → Keyboard | | |
+| 10 | On-screen keyboard | Appears in text fields | — | TROUBLESHOOTING → Keyboard | Appears in text fields | PASS 2026-12-11 |
 | 11 | Launcher, app grid, switching | Opens apps, switches smoothly | — | — | | |
 | 12 | Android first setup | Downloads, finishes with "DONE" | `cat /run/sgo/android-setup.status` | TROUBLESHOOTING → Android | Download finished, but the launcher crashed mid-download and later treated the half-installed state as installed (launcher bug, fix queued) | PARTIAL |
 | 13 | Android app launch | Android UI and an app (e.g. F-Droid) open | `waydroid status` | Diagnostics | Android UI opens via `waydroid show-full-ui`; Android takes 3–5 min to finish starting on the USB 2.0 stick | PASS (slow) |

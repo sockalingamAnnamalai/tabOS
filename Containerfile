@@ -10,9 +10,10 @@
 
 ARG FEDORA_VERSION=45
 ARG BASE_IMAGE=quay.io/fedora/fedora-kinoite
-# Pinned base image digest (fedora-kinoite:45, recorded 2026-12-10).
-# Update deliberately; the build manifest records what was used.
-ARG BASE_DIGEST=sha256:cdc375c9511fcc2efa86c467f3f48b051fb8c4534de8ab539467eb53d4256232
+# Base image digest. Fedora keeps only the newest fedora-kinoite:45 image, so CI
+# resolves the current digest for every build, passes it here and records it in
+# the build manifest. This default is the latest digest seen (2026-12-11).
+ARG BASE_DIGEST=sha256:68601e13386dafafc01f4d71ce87ef4c9f5c1587ccc32d70c69e8749e57db593
 
 FROM ${BASE_IMAGE}:${FEDORA_VERSION}@${BASE_DIGEST}
 

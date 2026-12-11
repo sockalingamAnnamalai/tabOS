@@ -24,7 +24,7 @@ Workflow: `.github/workflows/build.yml`.
 | release (tags) | GitHub pre-release with files under 2 GiB (larger images stay as workflow artifacts) | — |
 
 **Pinned:**
-- base image by digest (Containerfile);
+- base image: Fedora keeps only the newest `fedora-kinoite:45`, so each build resolves its current digest and records it in the manifest (exact builds are traceable, not repeatable later);
 - bootc-image-builder by digest;
 - GitHub actions by commit SHA;
 - linux-surface signing key by fingerprint.

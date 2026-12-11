@@ -82,11 +82,16 @@ jobs:
           df -h /
 
       - name: Install build tools
-        run: sudo apt-get update -q && sudo apt-get install -y -q podman qemu-system-x86 ovmf xz-utils gdisk mtools
+        run: sudo apt-get update -q && sudo apt-get install -y -q podman skopeo qemu-system-x86 ovmf xz-utils gdisk mtools
 
       - name: Build OS image
         run: |
+          base_digest=$(skopeo inspect --format '{{.Digest}}' docker://quay.io/fedora/fedora-kinoite:45)
+          [[ "$base_digest" == sha256:* ]] || { echo "could not resolve fedora-kinoite:45 digest"; exit 1; }
+          echo "Base image: quay.io/fedora/fedora-kinoite:45@$base_digest"
+          echo "$base_digest" > base-digest.txt
           sudo podman build --pull=newer \
+            --build-arg BASE_DIGEST="$base_digest" \
             --build-arg KERNEL_FLAVOR=${{ matrix.flavor }} \
             --build-arg SGO_VERSION=${{ steps.ver.outputs.version }} \
             --build-arg SGO_GIT_SHA=${GITHUB_SHA} \
@@ -154,7 +159,7 @@ jobs:
           xz -T0 -6 --keep "$name.img"
           sha256sum "$name.img.xz" > "$name.img.xz.sha256"
           sha256sum "$name.img" > "$name.img.sha256"
-          base_digest=$(grep -oP 'BASE_DIGEST=\K\S+' Containerfile)
+          base_digest=$(cat base-digest.txt)
           sudo podman run --rm "$IMAGE" rpm -qa --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n' | sort > packages.txt
           kernel=$(sudo podman run --rm "$IMAGE" ls /usr/lib/modules)
           python3 - "$name" "$base_digest" "$kernel" <<'PY'

@@ -1,10 +1,65 @@
 #!/usr/bin/bash
-# One-time per-user look-and-feel setup on first login (wallpaper).
-# System-wide defaults (font, icons, shell settings) live in /etc/xdg.
-done_file="${XDG_CONFIG_HOME:-$HOME/.config}/sgo/first-login-done"
-[ -f "$done_file" ] && exit 0
-sleep 8   # let the shell finish starting
-plasma-apply-wallpaperimage /usr/share/wallpapers/SGO-Dawn >/dev/null 2>&1 \
-  || plasma-apply-wallpaperimage /usr/share/wallpapers/SGO-Dawn/contents/images/1800x1200.svg >/dev/null 2>&1 \
-  || exit 0   # try again next login
-mkdir -p "$(dirname "$done_file")" && touch "$done_file"
+# One-time per-user setup on first login: look and feel, wallpaper, home screen.
+# System-wide defaults also live in /etc/xdg; writing the user's own files here
+# makes sure they win over the defaults Plasma Mobile generates at session start.
+set -u
+cfg="${XDG_CONFIG_HOME:-$HOME/.config}"
+state="$cfg/sgo"
+log="$state/first-login.log"
+mkdir -p "$state"
+exec >>"$log" 2>&1
+echo "== $(date -Is) first-login"
+
+QDBUS=$(command -v qdbus6 || command -v qdbus-qt6 || command -v qdbus || true)
+KW=$(command -v kwriteconfig6 || command -v kwriteconfig5 || true)
+
+# Wait for the shell to answer on D-Bus (up to 90 s).
+for _ in $(seq 1 45); do
+    [ -n "$QDBUS" ] && $QDBUS org.kde.plasmashell /PlasmaShell >/dev/null 2>&1 && break
+    sleep 2
+done
+
+# 1. Look: fonts and icons in the user's own kdeglobals.
+if [ ! -f "$state/look-v1" ] && [ -n "$KW" ]; then
+    # Runs once (marker below), so it never overrides later changes in Settings.
+    set_default() { $KW --file kdeglobals --group "$1" --key "$2" "$3"; }
+    set_default Icons Theme Papirus
+    set_default General font "Inter,11,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+    set_default General menuFont "Inter,11,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+    set_default General toolBarFont "Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+    set_default General smallestReadableFont "Inter,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+    set_default KDE AnimationDurationFactor 0.7
+    touch "$state/look-v1"; echo "look: applied"
+fi
+
+# 2. Wallpaper.
+if [ ! -f "$state/first-login-done" ]; then
+    if plasma-apply-wallpaperimage /usr/share/wallpapers/SGO-Dawn >/dev/null 2>&1 ||
+       plasma-apply-wallpaperimage /usr/share/wallpapers/SGO-Dawn/contents/images/1800x1200.svg >/dev/null 2>&1; then
+        touch "$state/first-login-done"; echo "wallpaper: applied"
+    else
+        echo "wallpaper: failed (will retry next login)"
+    fi
+fi
+
+# 3. Home screen: dock and first page (Plasma Mobile's Folio home screen).
+if [ ! -f "$state/homescreen-v1" ] && [ -n "$QDBUS" ]; then
+    if js=$(/usr/libexec/sgo/sgo-homescreen-js); then
+        out=$($QDBUS org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$js" 2>&1)
+        echo "homescreen script: $out"
+        if grep -q 'sgo-folio-configured=[1-9]' <<<"$out"; then
+            touch "$state/homescreen-v1"
+            # Folio reads its layout at start-up, so restart the shell once.
+            if systemctl --user -q is-active plasma-plasmashell.service; then
+                systemctl --user restart plasma-plasmashell.service
+            else
+                $QDBUS org.kde.plasmashell /MainApplication quit >/dev/null 2>&1
+                sleep 2; (setsid plasmashell >/dev/null 2>&1 &)
+            fi
+            echo "homescreen: applied, shell restarted"
+        else
+            echo "homescreen: not applied (will retry next login)"
+        fi
+    fi
+fi
+exit 0

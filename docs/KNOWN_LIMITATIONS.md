@@ -47,3 +47,10 @@ Anyone with the stick can read its contents.
 - The automatic idle trigger relies on the compositor's idle notifications; if they are unavailable, open "Ambient screen" by hand.
 - The Surface Go has an LCD, so a black screen saves power only through lower brightness. Battery impact is not measured yet.
 - Weather requests send the chosen town's coordinates to Open-Meteo; headline requests contact the four news sites. Nothing else is sent.
+
+## Home screen (0.3)
+
+- The dock and first page are set once, at first login. Later changes you make on the home screen are kept. To get the default layout back, delete `~/.config/sgo/homescreen-v1` and log in again.
+- The layout is designed for landscape. In portrait, Plasma Mobile rotates it, so the icons appear in columns on the right.
+- The CI screenshot is taken at 1200×800, which is the Surface Go's 1800×1200 at 150% scaling. The scaling Plasma picks on the real tablet hasn't been measured yet.
+- Android's first start on a USB 2.0 stick can take 30 minutes or more. A USB 3 stick should be much faster (not measured).

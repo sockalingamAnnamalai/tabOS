@@ -1,0 +1,40 @@
+{
+  "_comment": "Tablet home screen. Positions are in landscape (row 0 = top, column 0 = left) on a grid of 4 rows x 6 columns. sgo-first-login converts them for Plasma Mobile's Folio home screen. The build fails if an app listed here is missing.",
+  "landscape_rows": 4,
+  "landscape_columns": 6,
+  "settings": {
+    "delegateIconSize": 64,
+    "showPagesAppLabels": true,
+    "showFavoritesAppLabels": false,
+    "showFavoritesBarBackground": true,
+    "doubleTapToLock": true
+  },
+  "dock": [
+    "org.mozilla.firefox.desktop",
+    "org.kde.dolphin.desktop",
+    "org.kde.koko.desktop",
+    "sgo-android.desktop",
+    "org.kde.mobile.plasmasettings.desktop"
+  ],
+  "page": [
+    {"row": 0, "column": 0, "app": "org.kde.kclock.desktop"},
+    {"row": 0, "column": 1, "app": "org.kde.kweather.desktop"},
+    {"row": 0, "column": 2, "app": "org.kde.kalk.desktop"},
+    {"row": 0, "column": 3, "app": "org.kde.elisa.desktop"},
+    {"row": 0, "column": 4, "app": "org.kde.okular.desktop"},
+    {"row": 0, "column": 5, "app": "org.kde.kwrite.desktop"},
+    {"row": 1, "column": 0, "app": "sgo-ambient.desktop"},
+    {"row": 1, "column": 1, "app": "org.kde.kdeconnect.app.desktop"},
+    {"row": 1, "column": 2, "app": "org.kde.discover.desktop"},
+    {"row": 1, "column": 3, "folder": "Tools", "apps": [
+      "org.kde.konsole.desktop",
+      "org.kde.plasma-systemmonitor.desktop",
+      "sgo-diagnostics.desktop",
+      "sgo-android-security.desktop",
+      "org.kde.spectacle.desktop",
+      "org.kde.filelight.desktop",
+      "org.kde.ark.desktop",
+      "systemsettings.desktop"
+    ]}
+  ]
+}

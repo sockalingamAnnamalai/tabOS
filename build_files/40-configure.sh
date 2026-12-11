@@ -5,10 +5,11 @@ version="${1:?}" flavor="${2:?}" gitsha="${3:-unknown}"
 
 log "Checking our scripts parse"
 for f in /usr/libexec/sgo/sgo-android-guard /usr/libexec/sgo/sgo-android-setup /usr/libexec/sgo/sgo-grow-usb \
-         /usr/libexec/sgo/sgo-vm-report /usr/libexec/sgo/sgo-diagnostics-root /usr/bin/sgo-android /usr/bin/sgo-diagnostics; do
+         /usr/libexec/sgo/sgo-vm-report /usr/libexec/sgo/sgo-first-login /usr/libexec/sgo/sgo-diagnostics-root /usr/bin/sgo-android /usr/bin/sgo-diagnostics; do
     bash -n "$f" || die "syntax error in $f"
 done
 python3 -m py_compile /usr/libexec/sgo/sgo-android-selftest || die "syntax error in selftest"
+python3 -m py_compile /usr/libexec/sgo/sgo-homescreen-js || die "syntax error in sgo-homescreen-js"
 rm -rf /usr/libexec/sgo/__pycache__
 
 log "Display manager"
@@ -46,6 +47,31 @@ for f in /usr/share/applications/Waydroid.desktop /usr/share/applications/waydro
         log "hidden $(basename "$f")"
     fi
 done
+# Desktop-only helpers that make no sense on a touch tablet stay installed but out of the app list.
+for f in org.kde.kinfocenter.desktop org.kde.kdeconnect.sms.desktop org.kde.kdeconnect.nonplasma.desktop \
+         org.kde.kdeconnect_open.desktop org.kde.kdeconnect.handler.desktop; do
+    f=/usr/share/applications/$f
+    [ -f "$f" ] || continue
+    sed -i '/^NoDisplay=/d' "$f"
+    sed -i '0,/^\[Desktop Entry\]/s//[Desktop Entry]\nNoDisplay=true/' "$f"
+    log "hidden $(basename "$f")"
+done
+
+log "Tablet UX: home screen layout"
+/usr/libexec/sgo/sgo-homescreen-js /usr/share/sgo/homescreen.json >/dev/null || die "home screen layout is invalid"
+python3 - <<'EOPY' || die "home screen lists an app that is not installed"
+import json, os, sys
+cfg = json.load(open("/usr/share/sgo/homescreen.json"))
+ids = list(cfg["dock"])
+for item in cfg["page"]:
+    ids += item.get("apps", []) or [item["app"]]
+missing = [i for i in ids if not os.path.exists("/usr/share/applications/" + i)]
+for i in missing:
+    print("missing desktop file:", i)
+sys.exit(1 if missing else 0)
+EOPY
+log "home screen: all $(python3 -c 'import json;c=json.load(open("/usr/share/sgo/homescreen.json"));print(len(c["dock"])+len(c["page"]))') entries present"
+
 # Record "no" for Fedora's third-party repository question (needs admin; Phase 1 has none).
 if command -v fedora-third-party >/dev/null; then
     fedora-third-party disable >/dev/null 2>&1 && log "third-party repositories: disabled (no prompt)" || true

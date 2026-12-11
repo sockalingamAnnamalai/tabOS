@@ -2,6 +2,7 @@
 """Write only the data blocks of a compressed disk image to a USB stick, then verify them.
 
 Usage (as root): bmap-flash.py IMAGE.img.xz IMAGE.img.bmap /dev/rdiskN
+(IMAGE.img.xz may be "-" to read the compressed image from standard input.)
 
 The .bmap file (bmaptool format 2.0, made in CI with `bmaptool create`) lists the
 block ranges of the image that contain data, each with a SHA-256. Unlisted ranges
@@ -48,7 +49,7 @@ def main():
 
     fd = os.open(dev, os.O_RDWR)
     done, t0, pos = 0, time.time(), 0
-    with lzma.open(img, "rb") as src:
+    with lzma.open(sys.stdin.buffer if img == "-" else img, "rb") as src:
         for start, end, want in ranges:
             # Skip empty space in the image (decompress and discard).
             while pos < start:

@@ -70,7 +70,7 @@ jobs:
       - name: Version
         id: ver
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME#v}"; else v="0.2.0-dev.${GITHUB_RUN_NUMBER}"; fi
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME#v}"; else v="0.3.0-dev.${GITHUB_RUN_NUMBER}"; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "name=sgo-tablet-${v}-${{ matrix.flavor }}" >> "$GITHUB_OUTPUT"
 
@@ -134,22 +134,37 @@ jobs:
           sudo chmod 666 /dev/kvm || true
           cp /usr/share/OVMF/OVMF_VARS_4M.fd vars.fd
           : > vm-report.txt
-          sudo timeout 600 qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -smp 2 -m 4096 \
+          sudo timeout 900 qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -smp 2 -m 4096 \
             -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
             -drive if=pflash,format=raw,file=vars.fd \
             -drive file="${{ steps.ver.outputs.name }}.img",format=raw,if=virtio,snapshot=on \
-            -device virtio-vga -display none -nic user,model=virtio-net-pci \
+            -device virtio-vga,xres=1200,yres=800 -display none -nic user,model=virtio-net-pci \
+            -monitor unix:qmon.sock,server=on,wait=off \
             -device virtio-serial -chardev file,id=rep,path=vm-report.txt \
             -device virtserialport,chardev=rep,name=org.sgo.report \
             -serial file:vm-serial.log &
           qpid=$!
-          for i in $(seq 1 60); do grep -q SGO-REPORT-END vm-report.txt 2>/dev/null && break; sleep 10; done
+          for i in $(seq 1 85); do grep -q SGO-REPORT-END vm-report.txt 2>/dev/null && break; sleep 10; done
+          # Screenshot of the tablet screen (1200x800 = the Surface Go's 1800x1200 at 150%).
+          sudo python3 - <<'EOPY' || echo "screenshot failed"
+          import socket, struct, time, zlib, os
+          s = socket.socket(socket.AF_UNIX); s.connect("qmon.sock"); time.sleep(1); s.recv(65536)
+          s.sendall(b"screendump /tmp/vm-screen.ppm\n"); time.sleep(3); s.close()
+          d = open("/tmp/vm-screen.ppm", "rb").read()
+          parts = d.split(b"\n", 3); w, h = map(int, parts[1].split()); px = parts[3]
+          raw = b"".join(b"\0" + px[y*w*3:(y+1)*w*3] for y in range(h))
+          chunk = lambda t, b: struct.pack(">I", len(b)) + t + b + struct.pack(">I", zlib.crc32(t + b))
+          png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
+          open("vm-screen.png", "wb").write(png); os.chmod("vm-screen.png", 0o644); print("screenshot", w, "x", h)
+          EOPY
           sudo kill "$qpid" 2>/dev/null || true
           echo "---- VM boot report ----"; cat vm-report.txt
           grep -q SGO-REPORT-END vm-report.txt || { echo "VM did not report a completed boot"; exit 1; }
           grep -q 'plasma_running=yes' vm-report.txt || { echo "Plasma shell not running in VM"; exit 1; }
           grep -q 'firewall=active' vm-report.txt || { echo "firewall not active in VM"; exit 1; }
           grep -q 'guard=PROTECTED' vm-report.txt || { echo "Android guard not protected in VM"; exit 1; }
+          grep -q 'shell=org.kde.plasma.mobileshell' vm-report.txt || { echo "the touch shell (Plasma Mobile) is not running"; exit 1; }
+          grep -q 'folio_favorites=1' vm-report.txt || { echo "home screen dock was not set up"; exit 1; }
 
       - name: Compress, checksum, manifest
         run: |
@@ -215,6 +230,7 @@ jobs:
             disk-layout.txt
             vm-report.txt
             vm-serial.log
+            vm-screen.png
             packages.txt
           if-no-files-found: ignore
 

@@ -1,6 +1,10 @@
 #!/usr/bin/bash
 # Writes boot facts to the CI VM's virtio port. Never runs on real hardware.
 out=/dev/virtio-ports/org.sgo.report
+home=$(getent passwd tablet | cut -d: -f6)
+# Give the first-login setup (wallpaper, look, home screen, shell restart) time to finish.
+for _ in $(seq 1 60); do [ -f "$home/.config/sgo/homescreen-v1" ] && break; sleep 3; done
+sleep 25
 {
   echo "SGO-REPORT-BEGIN"
   echo "system_state=$(systemctl is-system-running 2>&1)"
@@ -19,5 +23,15 @@ out=/dev/virtio-ports/org.sgo.report
   echo "guard=$(/usr/libexec/sgo/sgo-android-guard status 2>&1)"
   echo "binderfs=$(ls /dev/binderfs 2>&1 | tr '\n' ' ')"
   echo "kernel=$(uname -r)"
+  pid=$(pgrep -u tablet -x plasmashell | head -n1)
+  echo "shell=$(tr '\0' '\n' < /proc/"$pid"/environ 2>/dev/null | grep -E '^PLASMA_DEFAULT_SHELL=' | cut -d= -f2)"
+  echo "first_login_markers=$(ls "$home/.config/sgo" 2>/dev/null | tr '\n' ' ')"
+  echo "first_login_log=$(tail -n 8 "$home/.config/sgo/first-login.log" 2>/dev/null | tr '\n' '|' | cut -c1-600)"
+  echo "icons_user=$(grep -A3 '^\[Icons\]' "$home/.config/kdeglobals" 2>/dev/null | grep '^Theme=' | cut -d= -f2)"
+  echo "icons_mobile_default=$(grep -A3 '^\[Icons\]' "$home/.config/plasma-mobile/kdeglobals" 2>/dev/null | grep '^Theme=' | cut -d= -f2)"
+  f="$home/.config/plasma-org.kde.plasma.mobileshell-appletsrc"
+  echo "folio_favorites=$(grep -c 'favorites=.*storageId' "$f" 2>/dev/null)"
+  echo "folio_pages=$(grep -c 'pages=.*storageId' "$f" 2>/dev/null)"
+  echo "blame=$(systemd-analyze blame 2>/dev/null | head -n 8 | awk '{print $2"="$1}' | tr '\n' ' ')"
   echo "SGO-REPORT-END"
 } > "$out" 2>&1

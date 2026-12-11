@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.0-dev (2026-12-11): tablet experience
+
+**Home screen (iPad-style)**
+- Plasma Mobile's home screen used to start empty. It now opens with a dock (Firefox, Files, Photos, Android, Settings) on a translucent bar, and a first page of large icons: Clock, Weather, Calculator, Music, Documents, Text editor, Ambient screen, KDE Connect, Discover, and a Tools folder (Konsole, System Monitor, Tablet diagnostics, Android network security, Screenshot, Disk usage, Archives, full System Settings).
+- Designed for landscape; it rotates to portrait. Double-tap an empty spot to lock (sleep) the screen.
+- Font and icon choices are written to the user's own settings at first login, so the defaults Plasma Mobile generates can't override them.
+
+**New touch apps**
+- Settings (touch version), Clock (alarms, timers), Weather, Calculator, Photos, Documents (Okular), Music (Elisa).
+- Desktop-only helpers (system info, KDE Connect helper entries) are hidden from the app list.
+
+**Android**
+- First start no longer fails at 15 minutes. The launcher shows the minutes elapsed and asks every 15 minutes whether to keep waiting; Android keeps starting either way. It shows an error only if Android actually stopped.
+
+**Flashing and storage**
+- Each build publishes a block map; `tools/mac/flash-usb.sh` writes and verifies only the 6.5 GB of data instead of 17.9 GB.
+- The system partition now grows to fill the USB stick on first boot (it was not growing before).
+
+**Testing**
+- The CI virtual machine now confirms that the touch shell is running and the dock was set up, and saves a screenshot of the home screen (1200×800, the Surface Go at 150%).
+
 ## 0.2.0-dev (2026-12-11): fixes from the first tablet test, tablet look, ambient screen
 
 **Fixes (found on the real Surface Go)**

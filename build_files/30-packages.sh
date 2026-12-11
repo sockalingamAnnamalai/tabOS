@@ -16,12 +16,21 @@ PACKAGES=(
   rsms-inter-fonts       # clean UI font (tablet look)
   papirus-icon-theme     # consistent, rounded app icons (tablet look)
   swayidle               # idle trigger for the ambient screen
+  # Touch-friendly apps for the home screen (Kirigami apps made for phones and tablets)
+  plasma-settings        # touch Settings app
+  kclock                 # clock, alarms, timers
+  kweather               # weather
+  kalk                   # calculator
+  koko                   # photos
+  okular                 # PDF and document viewer (has a touch mode)
+  elisa-player           # music
 )
 
 pkg_install "${PACKAGES[@]}"
 require_rpm plasma-mobile plasma-keyboard iio-sensor-proxy waydroid thermald \
             cloud-utils-growpart kdialog nftables python3 lxc dnsmasq \
-            rsms-inter-fonts papirus-icon-theme swayidle
+            rsms-inter-fonts papirus-icon-theme swayidle \
+            plasma-settings kclock kweather kalk koko okular elisa-player
 
 [ -f /usr/share/wayland-sessions/plasma-mobile.desktop ] || die "Plasma Mobile session file missing"
 command -v plasmawindowed >/dev/null || die "plasmawindowed missing (needed by the ambient screen)"

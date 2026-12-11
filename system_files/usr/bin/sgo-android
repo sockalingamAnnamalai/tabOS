@@ -15,7 +15,7 @@
 set -uo pipefail
 RUN_DIR=/run/sgo
 TITLE="Android"
-BOOT_TIMEOUT=${SGO_ANDROID_BOOT_TIMEOUT:-900}   # seconds; slow USB 2.0 sticks need several minutes
+BOOT_TIMEOUT=${SGO_ANDROID_BOOT_TIMEOUT:-900}   # seconds between "keep waiting?" questions while Android starts
 SELFTEST_MAX_AGE=1800                           # seconds a passing self-test stays valid
 
 dlg() { kdialog --title "$TITLE" "$@"; }
@@ -88,21 +88,42 @@ install_android() {
 }
 
 start_session() {
-    progress_open "Starting Android…\nThe first start can take several minutes." "$BOOT_TIMEOUT"
+    # Android's first start writes its app data to the USB stick, which takes a long time
+    # on slow sticks. Never give up while the session is alive: ask every
+    # BOOT_TIMEOUT seconds whether to keep waiting. Fail only if the session died.
+    progress_open "Starting Android…" 0
     session_running || (setsid waydroid session start >/dev/null 2>&1 &)
-    local t=0
-    while [ "$t" -lt "$BOOT_TIMEOUT" ]; do
-        if session_running && booted; then
-            progress_close
-            # Each Android app can open in its own window (takes effect from the next start).
-            waydroid prop set persist.waydroid.multi_windows true >/dev/null 2>&1 || true
-            return 0
+    local t=0 next=$BOOT_TIMEOUT dead=0
+    while :; do
+        if session_running; then
+            dead=0
+            if booted; then
+                progress_close
+                # Each Android app can open in its own window (takes effect from the next start).
+                waydroid prop set persist.waydroid.multi_windows true >/dev/null 2>&1 || true
+                return 0
+            fi
+        else
+            # Allow 60 s for the session to come up before treating it as stopped.
+            dead=$((dead + 3))
+            if [ "$dead" -ge 60 ]; then
+                progress_close
+                mkdir -p "$HOME/.cache/sgo"
+                waydroid status >"$HOME/.cache/sgo/android-start.log" 2>&1 || true
+                dlg --error "Android stopped while it was starting.\n\nTap Android to try again. If it keeps happening, open \"Tablet diagnostics\" and share the report."
+                return 1
+            fi
         fi
-        sleep 3; t=$((t + 3)); progress_set "$t"
+        sleep 3; t=$((t + 3))
+        progress_set 0 "Starting Android… $((t / 60)) min\nThe first start on a USB stick can take 30 minutes or more. Later starts are much faster."
+        if [ "$t" -ge "$next" ]; then
+            progress_close
+            dlg --yesno "Android is still starting after $((t / 60)) minutes.\n\nThis is normal for the first start on a slow USB stick. It keeps starting in the background either way." \
+                --yes-label "Keep waiting" --no-label "Close" || return 1
+            next=$((t + BOOT_TIMEOUT))
+            progress_open "Starting Android… $((t / 60)) min" 0
+        fi
     done
-    progress_close
-    dlg --error "Android didn't finish starting within $((BOOT_TIMEOUT / 60)) minutes.\n\nTap Android to try again, or restart the tablet."
-    return 1
 }
 
 recent_selftest_pass() {

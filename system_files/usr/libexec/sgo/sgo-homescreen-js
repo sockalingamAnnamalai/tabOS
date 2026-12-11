@@ -1,0 +1,47 @@
+#!/usr/bin/python3
+"""Print a Plasma shell script that sets up the Folio home screen from homescreen.json.
+
+Folio stores positions for portrait ("real" rows/columns) and rotates them
+counter-clockwise in landscape: landscape row = columns - 1 - real column,
+landscape column = real row. We design for landscape, so invert that here.
+"""
+import json
+import sys
+
+path = sys.argv[1] if len(sys.argv) > 1 else "/usr/share/sgo/homescreen.json"
+cfg = json.load(open(path))
+lrows, lcols = cfg["landscape_rows"], cfg["landscape_columns"]
+real_rows, real_cols = lcols, lrows  # portrait grid
+
+
+def app(storage_id):
+    return {"type": "application", "storageId": storage_id}
+
+
+page = []
+for item in cfg["page"]:
+    lr, lc = item["row"], item["column"]
+    if not (0 <= lr < lrows and 0 <= lc < lcols):
+        sys.exit(f"position out of grid: {item}")
+    if "folder" in item:
+        d = {"type": "folder", "name": item["folder"], "apps": item["apps"]}
+    else:
+        d = app(item["app"])
+    d["row"], d["column"] = lc, real_cols - 1 - lr
+    page.append(d)
+
+settings = dict(cfg["settings"], homeScreenRows=real_rows, homeScreenColumns=real_cols)
+values = {"favorites": json.dumps([app(a) for a in cfg["dock"]]), "pages": json.dumps([page])}
+
+lines = [
+    "var n = 0;",
+    "var ds = desktops();",
+    "for (var i = 0; i < ds.length; i++) {",
+    "  var d = ds[i];",
+    "  if (d.type != 'org.kde.plasma.mobile.homescreen.folio') continue;",
+    "  d.currentConfigGroup = ['Folio'];",
+]
+for k, v in list(values.items()) + list(settings.items()):
+    lines.append(f"  d.writeConfig({json.dumps(k)}, {json.dumps(v)});")
+lines += ["  n++;", "}", "print('sgo-folio-configured=' + n);"]
+print("\n".join(lines))

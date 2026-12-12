@@ -55,10 +55,14 @@ podman rmi -f "$STAGE" >/dev/null 2>&1
 bootc image copy-to-storage --target "$STAGE" || fail "Could not copy the running system."
 
 step 2 "Erasing the internal storage and installing tabOS"
-bootc install to-disk --wipe --filesystem btrfs \
-    --source-imgref "containers-storage:$STAGE" \
-    --target-transport containers-storage --target-imgref "$STAGE" \
-    --skip-fetch-check "/dev/$disk" || fail "Installing to /dev/$disk failed. The USB drive still works."
+# bootc's documented way: run "bootc install" inside a container made from the
+# system copy. (Installing straight from the running system is refused by bootc
+# because the running system's store holds more than one snapshot.)
+podman run --rm --privileged --pid=host --network=none \
+    --security-opt label=type:unconfined_t \
+    -v /dev:/dev -v /var/lib/containers:/var/lib/containers \
+    "$STAGE" bootc install to-disk --wipe --filesystem btrfs --skip-fetch-check "/dev/$disk" \
+    || fail "Installing to /dev/$disk failed. The USB drive still works."
 
 step 3 "Making the tablet start from its own storage"
 udevadm settle 2>/dev/null

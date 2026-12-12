@@ -46,30 +46,26 @@ sleep 25
   echo "SGO-REPORT-END"
 } > "$out" 2>&1
 
-# CI only: after the landscape screenshot, turn the screen to portrait so CI can
-# take a second screenshot (checks that the dock fits in portrait).
-sleep 40
 uid=$(id -u tablet)
+wl=$(find "/run/user/$uid" -maxdepth 1 -name 'wayland-[0-9]' -printf '%f\n' 2>/dev/null | head -n1)
 as_tablet() {
-    runuser -u tablet -- env XDG_RUNTIME_DIR="/run/user/$uid" WAYLAND_DISPLAY=wayland-0 \
+    runuser -u tablet -- env XDG_RUNTIME_DIR="/run/user/$uid" WAYLAND_DISPLAY="${wl:-wayland-0}" \
         QT_QPA_PLATFORM=wayland DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" "$@"
 }
 QDBUS=$(command -v qdbus6 || command -v qdbus-qt6 || command -v qdbus || echo qdbus)
-outname=$(as_tablet kscreen-doctor -o 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | awk '/^Output:/{print $3; exit}')
-rot=$(as_tablet kscreen-doctor "output.${outname:-1}.rotation.left" 2>&1 | tail -n 3 | tr '\n' ' ')
-echo "rotation=output ${outname:-?}: ${rot:-ok}" >> "$out"
 
 # CI only: focus mode. Open two apps; the one opened last is in front and should
-# get the high priority, the other the low one. (CI takes the portrait screenshot
-# about 75 s after the report, so wait for it first.)
-sleep 50
+# get the high priority, the other the low one. (Wait for CI's screenshot first.)
+sleep 30
 {
     echo "focus_script_loaded=$(as_tablet "$QDBUS" org.kde.KWin /Scripting org.kde.kwin.Scripting.isScriptLoaded sgo-focus 2>&1)"
     # Start each app in its own app-*.scope, as the home screen does.
-    as_tablet systemd-run --user --scope -q -u app-org.kde.kalk@ci.scope kalk >/dev/null 2>&1 &
+    echo "focus_wayland=${wl:-none}"
+    as_tablet systemd-run --user --scope -q -u app-org.kde.kalk@ci.scope kalk >/tmp/focus-kalk.log 2>&1 &
     sleep 15
-    as_tablet systemd-run --user --scope -q -u app-org.kde.kwrite@ci.scope kwrite >/dev/null 2>&1 &
+    as_tablet systemd-run --user --scope -q -u app-org.kde.kwrite@ci.scope kwrite >/tmp/focus-kwrite.log 2>&1 &
     sleep 15
+    echo "focus_app_errors=$(tail -n 3 /tmp/focus-kalk.log /tmp/focus-kwrite.log 2>/dev/null | tr '\n' ' ' | cut -c1-400)"
     echo "focus_status=$(as_tablet /usr/libexec/sgo/sgo-focus status 2>&1 | tr '\n' ';')"
     echo "SGO-FOCUS-END"
 } >> "$out" 2>&1

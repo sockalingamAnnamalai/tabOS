@@ -145,12 +145,9 @@ jobs:
             -serial file:vm-serial.log &
           qpid=$!
           for i in $(seq 1 85); do grep -q SGO-REPORT-END vm-report.txt 2>/dev/null && break; sleep 10; done
-          # Screenshots of the tablet screen (1200x800 = the Surface Go's 1800x1200 at 150%):
-          # landscape now, portrait after the VM report turns the screen (~40 s later).
-          shot() { sudo python3 tests/vm/screendump.py "$1" "$2" || echo "screenshot $2 failed"; }
-          shot qmon.sock vm-screen.png
-          sleep 75
-          shot qmon.sock vm-screen-portrait.png
+          # Screenshot of the tablet screen (1200x800 = the Surface Go's 1800x1200 at 150%).
+          # (Portrait is checked by the installer test, which boots on an 800x1200 screen.)
+          sudo python3 tests/vm/screendump.py qmon.sock vm-screen.png || echo "screenshot failed"
           # Focus mode test runs next in the VM (opens two apps).
           for i in $(seq 1 12); do grep -q SGO-FOCUS-END vm-report.txt 2>/dev/null && break; sleep 10; done
           sudo kill "$qpid" 2>/dev/null || true
@@ -179,11 +176,11 @@ jobs:
           qemu-img create -f qcow2 -b "$PWD/$img" -F raw usb.qcow2 32G
           cp /usr/share/OVMF/OVMF_VARS_4M.fd vars-install.fd
           : > vm-install.txt; : > vm-report-install-run.txt; : > vm-report-installed.txt
-          vm() { # extra qemu args...; firmware vars and display are shared
+          vm() { # extra qemu args...; firmware vars are shared. VGA_RES: screen size.
             sudo qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -smp 2 -m 4096 \
               -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
               -drive if=pflash,format=raw,file=vars-install.fd \
-              -device virtio-vga,xres=1200,yres=800 -display none -nic user,model=virtio-net-pci \
+              -device virtio-vga,${VGA_RES:-xres=1200,yres=800} -display none -nic user,model=virtio-net-pci \
               -device virtio-serial "$@"
           }
           # 1. Boot the USB image with an empty 40 GB disk as the "internal storage" (vdb).
@@ -195,13 +192,14 @@ jobs:
             -serial file:vm-serial-install.log" &
           qpid=$!
           for i in $(seq 1 290); do grep -q SGO-INSTALL-END vm-install.txt 2>/dev/null && break; sleep 10; done
-          sudo pkill -f "file=internal.qcow2" || true; wait "$qpid" 2>/dev/null
+          sudo pkill -f "[f]ile=internal.qcow2" || true; wait "$qpid" 2>/dev/null || true
           echo "---- installer log (end) ----"; tail -n 60 vm-install.txt
           df -h / | tail -n1
           rm -f usb.qcow2
           grep -q 'SGO-INSTALL-END rc=0' vm-install.txt || { echo "::error::the installer failed in the VM"; rm -f internal.qcow2; exit 1; }
-          # 2. Boot the installed disk on its own (no USB image attached).
-          sudo timeout 900 bash -c "$(declare -f vm); vm \
+          # 2. Boot the installed disk on its own (no USB image attached), on a
+          #    portrait screen (800x1200) to check the home screen and dock in portrait.
+          sudo timeout 900 bash -c "$(declare -f vm); VGA_RES=xres=800,yres=1200 vm \
             -drive file=internal.qcow2,format=qcow2,if=virtio \
             -monitor unix:qmon2.sock,server=on,wait=off \
             -chardev file,id=rep,path=vm-report-installed.txt -device virtserialport,chardev=rep,name=org.sgo.report \
@@ -209,7 +207,7 @@ jobs:
           qpid=$!
           for i in $(seq 1 85); do grep -q SGO-REPORT-END vm-report-installed.txt 2>/dev/null && break; sleep 10; done
           sudo python3 tests/vm/screendump.py qmon2.sock vm-screen-installed.png || echo "screenshot failed"
-          sudo pkill -f "file=internal.qcow2" || true; wait "$qpid" 2>/dev/null
+          sudo pkill -f "[f]ile=internal.qcow2" || true; wait "$qpid" 2>/dev/null || true
           rm -f internal.qcow2
           echo "---- installed system report ----"; cat vm-report-installed.txt
           r=vm-report-installed.txt
@@ -287,7 +285,6 @@ jobs:
             disk-layout.txt
             vm-report.txt
             vm-serial.log
-            vm-screen-portrait.png
             vm-install.txt
             vm-report-install-run.txt
             vm-report-installed.txt

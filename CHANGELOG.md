@@ -10,7 +10,7 @@
 **New touch apps**
 - Settings (touch version), Clock (alarms, timers), Weather, Calculator, Photos, Documents (Okular), Music (Elisa).
 - Desktop-only helpers (system info, KDE Connect helper entries) are hidden from the app list.
-- Fedora's Welcome tour is removed. It was covering the home screen on first login (a KDE background service started it, so the earlier autostart switch-off had no effect).
+- Fedora's Welcome tour is removed. It was covering the home screen on first login (a KDE background service started it, so the earlier autostart switch-off had no effect). Plasma Mobile's own first-run wizard is skipped too.
 
 **Android**
 - First start no longer fails at 15 minutes. The launcher shows the minutes elapsed and asks every 15 minutes whether to keep waiting; Android keeps starting either way. It shows an error only if Android actually stopped.

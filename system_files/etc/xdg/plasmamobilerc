@@ -9,3 +9,8 @@ animationsEnabled=true
 # The Surface Go has no vibration motor.
 vibrationsEnabled=false
 notificationVibrationsEnabled=false
+
+# Skip Plasma Mobile's first-run wizard (Wi-Fi, time, cellular): the tablet is
+# preconfigured, and Wi-Fi is set up from the status bar.
+[InitialStart]
+wizardRun=true

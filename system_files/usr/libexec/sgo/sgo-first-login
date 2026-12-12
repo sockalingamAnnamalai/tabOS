@@ -29,6 +29,12 @@ if [ ! -f "$state/look-v1" ] && [ -n "$KW" ]; then
     set_default General toolBarFont "Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
     set_default General smallestReadableFont "Inter,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
     set_default KDE AnimationDurationFactor 0.7
+    # Plasma Mobile generates its own plasmamobilerc defaults at session start; the user file wins.
+    for kv in navigationPanelEnabled=false gesturePanelEnabled=true showBatteryPercentage=true \
+              dateInStatusBar=true vibrationsEnabled=false notificationVibrationsEnabled=false; do
+        $KW --file plasmamobilerc --group General --key "${kv%%=*}" "${kv#*=}"
+    done
+    $KW --file plasmamobilerc --group InitialStart --key wizardRun true
     touch "$state/look-v1"; echo "look: applied"
 fi
 

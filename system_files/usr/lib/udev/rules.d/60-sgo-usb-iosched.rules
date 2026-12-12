@@ -1,0 +1,4 @@
+# USB disks use the BFQ I/O scheduler: it keeps the tablet responsive (app
+# launches, touches) while something big is being written, e.g. Android's
+# first start. Harmless if the kernel has no BFQ (the write is just refused).
+ACTION=="add|change", SUBSYSTEM=="block", KERNEL=="sd[a-z]", ENV{ID_BUS}=="usb", ATTR{queue/scheduler}="bfq"

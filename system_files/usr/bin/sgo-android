@@ -49,6 +49,7 @@ setup_running() { systemctl is-active --quiet sgo-android-setup.service ||
                   [ "$(systemctl show -p ActiveState --value sgo-android-setup.service)" = activating ]; }
 container_running() { systemctl is-active --quiet waydroid-container.service; }
 session_running() { waydroid status 2>/dev/null | grep -q "Session:.*RUNNING"; }
+frozen_container() { waydroid status 2>/dev/null | grep -q "Container:.*FROZEN"; }
 booted() { [ "$(waydroid prop get sys.boot_completed 2>/dev/null | tr -d '[:space:]')" = 1 ]; }
 
 # Follow sgo-android-setup.service until DONE/FAILED. Starts it unless already running.
@@ -92,11 +93,23 @@ start_session() {
     # on slow sticks. Never give up while the session is alive: ask every
     # BOOT_TIMEOUT seconds whether to keep waiting. Fail only if the session died.
     progress_open "Starting Android…" 0
-    session_running || (setsid waydroid session start >/dev/null 2>&1 &)
-    local t=0 next=$BOOT_TIMEOUT dead=0
+    # Start through the Android window, not "session start": Waydroid pauses (freezes)
+    # Android while no Android window is open, so a hidden first start never finishes.
+    (setsid waydroid show-full-ui >/dev/null 2>&1 &)
+    local t=0 next=$BOOT_TIMEOUT dead=0 frozen=0
     while :; do
         if session_running; then
             dead=0
+            # If Android got paused anyway (window closed), opening the window resumes it.
+            if frozen_container; then
+                frozen=$((frozen + 3))
+                if [ "$frozen" -ge 15 ]; then
+                    (setsid waydroid show-full-ui >/dev/null 2>&1 &)
+                    frozen=0
+                fi
+            else
+                frozen=0
+            fi
             if booted; then
                 progress_close
                 # Each Android app can open in its own window (takes effect from the next start).

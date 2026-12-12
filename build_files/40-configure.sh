@@ -5,7 +5,7 @@ version="${1:?}" flavor="${2:?}" gitsha="${3:-unknown}"
 
 log "Checking our scripts parse"
 for f in /usr/libexec/sgo/sgo-android-guard /usr/libexec/sgo/sgo-android-setup /usr/libexec/sgo/sgo-grow-usb \
-         /usr/libexec/sgo/sgo-vm-report /usr/libexec/sgo/sgo-first-login /usr/libexec/sgo/sgo-diagnostics-root /usr/bin/sgo-android /usr/bin/sgo-diagnostics; do
+         /usr/libexec/sgo/sgo-vm-report /usr/libexec/sgo/sgo-first-login /usr/libexec/sgo/sgo-android-apps /usr/libexec/sgo/sgo-diagnostics-root /usr/bin/sgo-android /usr/bin/sgo-diagnostics; do
     bash -n "$f" || die "syntax error in $f"
 done
 python3 -m py_compile /usr/libexec/sgo/sgo-android-selftest || die "syntax error in selftest"
@@ -23,8 +23,11 @@ fi
 
 log "Services"
 systemctl enable sgo-firewall.service sgo-android-guard.service sgo-grow-usb.service sgo-vm-report.service thermald.service
-systemctl --global enable sgo-android-alert.path
-for u in firewalld.service NetworkManager-wait-online.service avahi-daemon.service avahi-daemon.socket sshd.service waydroid-container.service; do
+systemctl --global enable sgo-android-alert.path sgo-android-apps.path
+# ModemManager: the Surface Go 64 GB has no mobile modem. cups-browsed: hunts for
+# network printers in the background (printing still works when set up by hand).
+for u in firewalld.service NetworkManager-wait-online.service avahi-daemon.service avahi-daemon.socket sshd.service waydroid-container.service \
+         ModemManager.service cups-browsed.service; do
     if systemctl cat "$u" >/dev/null 2>&1; then systemctl disable "$u" 2>/dev/null || true; log "disabled $u"; fi
 done
 # Phase 1: no automatic OS updates (they would reboot unexpectedly and target a
@@ -37,6 +40,11 @@ done
 # account-creation wizard and create an admin user. Phase 1 uses the
 # preconfigured "tablet" user instead.
 systemctl mask plasma-setup.service >/dev/null 2>&1 && log "masked plasma-setup.service"
+# Speed: rebuilding the manual-page index took 12 s of disk work at every boot
+# (measured in the CI VM); it is slow on a USB stick and nobody reads man pages here.
+for u in fedora-atomic-desktop-mandb-update.service man-db-cache-update.service man-db-restart-cache-update.service; do
+    systemctl cat "$u" >/dev/null 2>&1 && systemctl mask "$u" >/dev/null 2>&1 && log "masked $u"
+done
 
 log "Tablet UX: hide duplicate launchers and first-run prompts"
 # Waydroid's own launchers bypass the security check in "Android"; keep only ours.

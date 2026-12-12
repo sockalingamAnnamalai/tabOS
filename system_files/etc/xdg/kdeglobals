@@ -6,9 +6,12 @@ toolBarFont=Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
 smallestReadableFont=Inter,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
 fixed=Noto Sans Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
 
+# Accent colour taken from the Aurora wallpaper.
+AccentColor=124,92,255
+
 [Icons]
 Theme=Papirus
 
 [KDE]
-# Slightly quicker animations feel snappier on touch.
-AnimationDurationFactor=0.7
+# Quicker animations (half the default length) feel snappier on touch.
+AnimationDurationFactor=0.5

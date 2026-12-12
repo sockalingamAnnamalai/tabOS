@@ -1,0 +1,45 @@
+#!/usr/bin/bash
+# Plasma Mobile's app list reads the installed apps only when the home screen
+# starts, so Android apps installed later stay hidden. When the set of Android
+# apps changes, refresh the app database and restart the home screen once.
+# Waydroid writes the shortcut and its icon a little after the install finishes,
+# so wait until the files have stopped changing and every icon exists.
+set -uo pipefail
+APPS="$HOME/.local/share/applications"
+STATE="$HOME/.cache/sgo/android-apps.list"
+mkdir -p "${STATE%/*}"
+
+snapshot() { # names + modification times of the Android shortcuts
+    find "$APPS" -maxdepth 1 -name 'waydroid.*.desktop' -printf '%f %T@\n' 2>/dev/null | sort
+}
+icons_ready() { # every shortcut's icon file exists
+    local f icon
+    for f in "$APPS"/waydroid.*.desktop; do
+        [ -e "$f" ] || continue
+        icon=$(sed -n 's/^Icon=//p' "$f" | head -n1)
+        case "$icon" in /*) [ -s "$icon" ] || return 1 ;; esac
+    done
+    return 0
+}
+
+# Wait (up to 2 minutes) until nothing has changed for 10 seconds and icons exist.
+prev=$(snapshot); still=0
+for _ in $(seq 1 60); do
+    sleep 2
+    cur=$(snapshot)
+    if [ "$cur" = "$prev" ] && icons_ready; then
+        still=$((still + 2)); [ "$still" -ge 10 ] && break
+    else
+        still=0; prev=$cur
+    fi
+done
+
+names=$(snapshot | cut -d' ' -f1)
+[ "$names" = "$(cat "$STATE" 2>/dev/null)" ] && exit 0   # same apps: nothing to do
+printf '%s\n' "$names" > "$STATE"
+
+kbuildsycoca6 >/dev/null 2>&1 || true
+# Restart only a running home screen (the Android window itself is not affected).
+if systemctl --user is-active --quiet plasma-plasmashell.service; then
+    systemctl --user restart plasma-plasmashell.service
+fi

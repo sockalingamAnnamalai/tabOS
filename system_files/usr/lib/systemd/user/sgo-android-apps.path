@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch for Android apps being installed or removed
+
+[Path]
+# Waydroid writes one waydroid.<package>.desktop file per Android app here.
+PathChanged=%h/.local/share/applications
+MakeDirectory=yes
+
+[Install]
+WantedBy=default.target

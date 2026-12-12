@@ -61,13 +61,22 @@ chk "ambient screen installed" test -f /usr/share/plasma/plasmoids/org.sgo.ambie
 chk "ambient launcher executable" test -x /usr/bin/sgo-ambient
 chk "tablet font and icons installed" bash -c 'rpm -q rsms-inter-fonts papirus-icon-theme >/dev/null'
 chk "wallpaper installed" test -f /usr/share/wallpapers/SGO-Dawn/contents/images/1800x1200.svg
+chk "Aurora wallpaper installed (default)" test -s /usr/share/wallpapers/SGO-Aurora/contents/images/1800x1200.png
+chk "graphical boot screen (quiet boot)" grep -q '"quiet"' /usr/lib/bootc/kargs.d/10-sgo-splash.toml
+chk "write limits for slow USB sticks" grep -q '^vm.dirty_bytes' /usr/lib/sysctl.d/60-sgo-storage.conf
+chk "BFQ scheduler rule for USB disks" grep -q bfq /usr/lib/udev/rules.d/60-sgo-usb-iosched.rules
+chk "man-page index not rebuilt at boot" bash -c '! systemctl cat fedora-atomic-desktop-mandb-update.service >/dev/null 2>&1 || [ "$(systemctl is-enabled fedora-atomic-desktop-mandb-update.service 2>&1)" = masked ]'
+chk "modem service off (no modem)" bash -c '! systemctl is-enabled ModemManager.service 2>/dev/null | grep -qx enabled'
 chk "android launcher waits for boot" grep -q 'sys.boot_completed' /usr/bin/sgo-android
 chk "android launcher never gives up while Android is starting" grep -q 'Keep waiting' /usr/bin/sgo-android
 chk "touch apps installed" bash -c 'rpm -q plasma-settings kclock kweather kalk koko okular elisa-player >/dev/null'
 chk "home screen layout valid" bash -c '/usr/libexec/sgo/sgo-homescreen-js /usr/share/sgo/homescreen.json | grep -q sgo-folio-configured'
 chk "Plasma Mobile first-run wizard skipped" grep -qx 'wizardRun=true' /etc/xdg/plasmamobilerc
+chk "apps use the whole screen (panels auto-hide)" grep -qx 'autoHidePanelsEnabled=true' /etc/xdg/plasmamobilerc
 chk "Plasma Welcome tour removed" bash -c '! rpm -q plasma-welcome >/dev/null 2>&1'
 chk "first-login setup executable" test -x /usr/libexec/sgo/sgo-first-login
+chk "Android app list watcher enabled" test -L /etc/systemd/user/default.target.wants/sgo-android-apps.path
+chk "Android launcher opens the window while starting" grep -q "show-full-ui >/dev/null" /usr/bin/sgo-android
 chk "no secrets/keys baked in" bash -c '! ls /etc/ssh/ssh_host_*key 2>/dev/null | grep -q .'
 echo "== Image size: $(du -sxh / 2>/dev/null | cut -f1) (uncompressed root)"
 [ "$fails" -eq 0 ] && echo "IMAGE CHECKS: ALL PASSED" || echo "IMAGE CHECKS: $fails FAILED"

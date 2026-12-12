@@ -1,0 +1,3 @@
+# Show the graphical boot screen (the Surface logo with a spinner) instead of
+# scrolling text. Text messages are still in "journalctl -b".
+kargs = ["rhgb", "quiet"]

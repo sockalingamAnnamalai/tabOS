@@ -7,7 +7,8 @@
     "showPagesAppLabels": true,
     "showFavoritesAppLabels": false,
     "showFavoritesBarBackground": true,
-    "doubleTapToLock": true
+    "doubleTapToLock": true,
+    "wallpaperBlurEffect": 1
   },
   "dock": [
     "org.mozilla.firefox.desktop",

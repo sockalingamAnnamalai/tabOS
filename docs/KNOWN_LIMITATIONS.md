@@ -53,4 +53,6 @@ Anyone with the stick can read its contents.
 - The dock and first page are set once, at first login. Later changes you make on the home screen are kept. To get the default layout back, delete `~/.config/sgo/homescreen-v1` and log in again.
 - The layout is designed for landscape. In portrait, Plasma Mobile rotates it, so the icons appear in columns on the right.
 - The CI screenshot is taken at 1200×800, which is the Surface Go's 1800×1200 at 150% scaling. The scaling Plasma picks on the real tablet hasn't been measured yet.
-- Android's first start on a USB 2.0 stick can take 30 minutes or more. A USB 3 stick should be much faster (not measured).
+- Android's first start never finished on 0.2 and 0.3.0: Android was paused while its window was closed (fixed in 0.3.1). Started with its window open, the first start finished on the Surface Go with a USB 2.0 stick; the exact time was not measured.
+- The 0.3.1 speed changes (write limits, BFQ, fewer boot jobs) have not been measured on the tablet yet. BFQ applies to USB disks only, which the CI virtual machine does not use.
+- During that first start Android may show "isn't responding" messages for its own system parts. Choosing Close (or Wait) is harmless; they come from the slow stick. Seen on 0.3.0 on the Surface Go with a USB 2.0 stick.

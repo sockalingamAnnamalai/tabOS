@@ -1,0 +1,6 @@
+[Unit]
+Description=Show newly installed Android apps in the tablet's app list
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/sgo/sgo-android-apps

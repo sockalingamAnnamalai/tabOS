@@ -33,6 +33,11 @@ sleep 25
   f="$home/.config/plasma-org.kde.plasma.mobileshell-appletsrc"
   echo "folio_favorites=$(grep -c 'favorites=.*storageId' "$f" 2>/dev/null)"
   echo "folio_pages=$(grep -c 'pages=.*storageId' "$f" 2>/dev/null)"
+  echo "cmdline=$(cat /proc/cmdline)"
+  echo "iosched_available=$(cat /sys/block/*/queue/scheduler 2>/dev/null | head -n1)"
+  echo "dirty_bytes=$(sysctl -n vm.dirty_bytes 2>/dev/null)"
+  echo "mandb_masked=$(systemctl is-enabled fedora-atomic-desktop-mandb-update.service 2>&1)"
+  echo "wallpaper=$(grep -h -o 'SGO-[A-Za-z]*' "$home/.config/plasma-org.kde.plasma.mobileshell-appletsrc" 2>/dev/null | sort -u | tr '\n' ' ')"
   echo "blame=$(systemd-analyze blame 2>/dev/null | head -n 8 | awk '{print $2"="$1}' | tr '\n' ' ')"
   echo "SGO-REPORT-END"
 } > "$out" 2>&1

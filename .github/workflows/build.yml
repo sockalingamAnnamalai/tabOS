@@ -70,7 +70,7 @@ jobs:
       - name: Version
         id: ver
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME#v}"; else v="0.3.0-dev.${GITHUB_RUN_NUMBER}"; fi
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME#v}"; else v="0.3.1-dev.${GITHUB_RUN_NUMBER}"; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "name=sgo-tablet-${v}-${{ matrix.flavor }}" >> "$GITHUB_OUTPUT"
 
@@ -166,6 +166,8 @@ jobs:
           grep -q 'shell=org.kde.plasma.mobileshell' vm-report.txt || { echo "the touch shell (Plasma Mobile) is not running"; exit 1; }
           grep -q 'folio_favorites=1' vm-report.txt || { echo "home screen dock was not set up"; exit 1; }
           ! grep -qE '^windows=.*(welcome|initial-start|setup)' vm-report.txt || { echo "a first-run wizard is covering the home screen"; exit 1; }
+          grep -qE '^cmdline=.* quiet' vm-report.txt || echo "::warning::boot options lack 'quiet': the boot screen will show text"
+          grep -q '^wallpaper=.*SGO-Aurora' vm-report.txt || echo "::warning::the Aurora wallpaper was not applied"
 
       - name: Compress, checksum, manifest
         run: |

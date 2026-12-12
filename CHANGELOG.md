@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.3.1-dev (2026-12-11): Android fixed, snappier, refreshed look
+
+**Look**
+- New default wallpaper "Aurora": soft light bands over a deep blue-violet sky (original, CC0; made by `tools/wallpaper/make-aurora.py`). "Dawn" stays available.
+- A matching violet accent colour for buttons, switches and selections.
+- Graphical boot screen (the Surface logo with a spinner) instead of scrolling text.
+- Open apps use the whole screen (see Android below).
+
+**Speed**
+- Writes to the USB stick now go out in small pieces (at most 64 MB waiting), so apps no longer freeze while something big is saved, such as Android's first start.
+- USB disks use the BFQ disk scheduler, which favours what you are doing over background writes.
+- The manual-page index is no longer rebuilt at every boot (12 s of disk work in the CI VM).
+- The modem service (the 64 GB Surface Go has no modem) and background printer discovery are off.
+- Animations are half the default length, and the home screen uses a lighter wallpaper blur when folders open.
+
+**Android and fixes**
+
+- **Android's first start never finished** on 0.2 and 0.3.0. Waydroid pauses Android while no Android window is open, and the launcher waited with the window closed, so Android stayed paused ("Container: FROZEN"). The launcher now starts Android with its window open and reopens the window if Android gets paused anyway. Found and confirmed on the Surface Go: started from Konsole with the window open, Android finished starting.
+- **Android apps now appear in the tablet's app list.** The app list read installed apps only when the home screen started, so a newly installed Android app (e.g. F-Droid) stayed hidden until a restart. A small watcher now waits until Waydroid has written the app's shortcut and icon, then refreshes the home screen once (the Android window is not affected). Found on the Surface Go; restarting the home screen by hand made F-Droid appear.
+- **Apps use the whole screen.** The status bar and gesture handle stay on the home screen and hide while an app is open (they used to show as white strips over apps). Swipe down from the top edge for the status bar, up from the bottom edge for the app switcher. Switch back in Settings → Shell → Auto Hide Panels. Chosen on the Surface Go.
+- Tablet diagnostics now include Waydroid's status and start-up log (no app data).
+- `tools/mac/flash-usb.sh` can flash straight from the downloaded artifact .zip (no need to unpack 18 GB first).
+
 ## 0.3.0-dev (2026-12-11): tablet experience
 
 **Home screen (iPad-style)**

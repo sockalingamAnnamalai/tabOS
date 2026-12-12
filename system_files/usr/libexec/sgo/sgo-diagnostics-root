@@ -12,6 +12,10 @@ mkdir -p /run/sgo
   echo; echo "### boot time"; systemd-analyze 2>&1; systemd-analyze blame 2>/dev/null | head -n 15
   echo; echo "### kernel messages (hardware-related warnings)"
   dmesg --level=err,warn 2>/dev/null | grep -iE 'ath10k|i2c|hid|touch|wacom|surface|binder|bluetooth|snd|sof|ipu|iio|thermal|acpi' | tail -n 150
+  echo; echo "### android (Waydroid state and start-up log; no app data)"
+  waydroid status 2>&1
+  tail -n 80 /var/lib/waydroid/waydroid.log 2>&1
+  journalctl -b -u waydroid-container.service --no-pager -o short-monotonic 2>/dev/null | tail -n 40
   echo; echo "### journal errors this boot (last 200)"
   journalctl -b -p err --no-pager -o short-monotonic 2>/dev/null | tail -n 200
 } > "$out" 2>&1

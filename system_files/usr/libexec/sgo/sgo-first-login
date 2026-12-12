@@ -28,9 +28,11 @@ if [ ! -f "$state/look-v1" ] && [ -n "$KW" ]; then
     set_default General menuFont "Inter,11,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
     set_default General toolBarFont "Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
     set_default General smallestReadableFont "Inter,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
-    set_default KDE AnimationDurationFactor 0.7
+    set_default KDE AnimationDurationFactor 0.5
+    # Accent colour taken from the Aurora wallpaper (buttons, switches, selection).
+    set_default General AccentColor "124,92,255"
     # Plasma Mobile generates its own plasmamobilerc defaults at session start; the user file wins.
-    for kv in navigationPanelEnabled=false gesturePanelEnabled=true showBatteryPercentage=true \
+    for kv in navigationPanelEnabled=false gesturePanelEnabled=true autoHidePanelsEnabled=true showBatteryPercentage=true \
               dateInStatusBar=true vibrationsEnabled=false notificationVibrationsEnabled=false; do
         $KW --file plasmamobilerc --group General --key "${kv%%=*}" "${kv#*=}"
     done
@@ -40,8 +42,8 @@ fi
 
 # 2. Wallpaper.
 if [ ! -f "$state/first-login-done" ]; then
-    if plasma-apply-wallpaperimage /usr/share/wallpapers/SGO-Dawn >/dev/null 2>&1 ||
-       plasma-apply-wallpaperimage /usr/share/wallpapers/SGO-Dawn/contents/images/1800x1200.svg >/dev/null 2>&1; then
+    if plasma-apply-wallpaperimage /usr/share/wallpapers/SGO-Aurora >/dev/null 2>&1 ||
+       plasma-apply-wallpaperimage /usr/share/wallpapers/SGO-Aurora/contents/images/1800x1200.png >/dev/null 2>&1; then
         touch "$state/first-login-done"; echo "wallpaper: applied"
     else
         echo "wallpaper: failed (will retry next login)"

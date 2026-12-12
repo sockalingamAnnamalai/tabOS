@@ -1,8 +1,13 @@
 # Surface Go Tablet OS defaults for the touch shell.
 [General]
-# Swipe gestures instead of on-screen navigation buttons.
+# Swipe gestures instead of on-screen navigation buttons; the home screen
+# shows the gesture handle line at the bottom.
 navigationPanelEnabled=false
 gesturePanelEnabled=true
+# Open apps use the whole screen: the status bar and gesture handle show on the
+# home screen and hide over apps. Swipe down from the top edge for the status
+# bar, up from the bottom edge for the app switcher.
+autoHidePanelsEnabled=true
 showBatteryPercentage=true
 dateInStatusBar=true
 animationsEnabled=true

@@ -70,7 +70,7 @@ jobs:
       - name: Version
         id: ver
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME#v}"; else v="0.3.1-dev.${GITHUB_RUN_NUMBER}"; fi
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME#v}"; else v="0.4.0-dev.${GITHUB_RUN_NUMBER}"; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "name=sgo-tablet-${v}-${{ matrix.flavor }}" >> "$GITHUB_OUTPUT"
 
@@ -134,7 +134,7 @@ jobs:
           sudo chmod 666 /dev/kvm || true
           cp /usr/share/OVMF/OVMF_VARS_4M.fd vars.fd
           : > vm-report.txt
-          sudo timeout 900 qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -smp 2 -m 4096 \
+          sudo timeout 1200 qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -smp 2 -m 4096 \
             -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
             -drive if=pflash,format=raw,file=vars.fd \
             -drive file="${{ steps.ver.outputs.name }}.img",format=raw,if=virtio,snapshot=on \
@@ -145,18 +145,14 @@ jobs:
             -serial file:vm-serial.log &
           qpid=$!
           for i in $(seq 1 85); do grep -q SGO-REPORT-END vm-report.txt 2>/dev/null && break; sleep 10; done
-          # Screenshot of the tablet screen (1200x800 = the Surface Go's 1800x1200 at 150%).
-          sudo python3 - <<'EOPY' || echo "screenshot failed"
-          import socket, struct, time, zlib, os
-          s = socket.socket(socket.AF_UNIX); s.connect("qmon.sock"); time.sleep(1); s.recv(65536)
-          s.sendall(b"screendump /tmp/vm-screen.ppm\n"); time.sleep(3); s.close()
-          d = open("/tmp/vm-screen.ppm", "rb").read()
-          parts = d.split(b"\n", 3); w, h = map(int, parts[1].split()); px = parts[3]
-          raw = b"".join(b"\0" + px[y*w*3:(y+1)*w*3] for y in range(h))
-          chunk = lambda t, b: struct.pack(">I", len(b)) + t + b + struct.pack(">I", zlib.crc32(t + b))
-          png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
-          open("vm-screen.png", "wb").write(png); os.chmod("vm-screen.png", 0o644); print("screenshot", w, "x", h)
-          EOPY
+          # Screenshots of the tablet screen (1200x800 = the Surface Go's 1800x1200 at 150%):
+          # landscape now, portrait after the VM report turns the screen (~40 s later).
+          shot() { sudo python3 tests/vm/screendump.py "$1" "$2" || echo "screenshot $2 failed"; }
+          shot qmon.sock vm-screen.png
+          sleep 75
+          shot qmon.sock vm-screen-portrait.png
+          # Focus mode test runs next in the VM (opens two apps).
+          for i in $(seq 1 12); do grep -q SGO-FOCUS-END vm-report.txt 2>/dev/null && break; sleep 10; done
           sudo kill "$qpid" 2>/dev/null || true
           echo "---- VM boot report ----"; cat vm-report.txt
           grep -q SGO-REPORT-END vm-report.txt || { echo "VM did not report a completed boot"; exit 1; }
@@ -168,6 +164,64 @@ jobs:
           ! grep -qE '^windows=.*(welcome|initial-start|setup)' vm-report.txt || { echo "a first-run wizard is covering the home screen"; exit 1; }
           grep -qE '^cmdline=.* quiet' vm-report.txt || echo "::warning::boot options lack 'quiet': the boot screen will show text"
           grep -q '^wallpaper=.*SGO-Aurora' vm-report.txt || echo "::warning::the Aurora wallpaper was not applied"
+          grep -q '^focus_script_loaded=true' vm-report.txt || echo "::warning::focus mode KWin script not loaded"
+          grep -qE '^focus_status=.*kwrite[^;]* cpu=1000' vm-report.txt || echo "::warning::focus mode did not prioritise the app in front"
+
+      - name: Installer test in a virtual machine (install to an empty disk, then boot it)
+        if: matrix.flavor == 'surface'
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          img="${{ steps.ver.outputs.name }}.img"
+          df -h / | tail -n1
+          qemu-img create -f qcow2 internal.qcow2 40G
+          # The "USB drive": a 32 GB overlay on the image (the image itself is not changed).
+          qemu-img create -f qcow2 -b "$PWD/$img" -F raw usb.qcow2 32G
+          cp /usr/share/OVMF/OVMF_VARS_4M.fd vars-install.fd
+          : > vm-install.txt; : > vm-report-install-run.txt; : > vm-report-installed.txt
+          vm() { # extra qemu args...; firmware vars and display are shared
+            sudo qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -smp 2 -m 4096 \
+              -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+              -drive if=pflash,format=raw,file=vars-install.fd \
+              -device virtio-vga,xres=1200,yres=800 -display none -nic user,model=virtio-net-pci \
+              -device virtio-serial "$@"
+          }
+          # 1. Boot the USB image with an empty 40 GB disk as the "internal storage" (vdb).
+          sudo timeout 3000 bash -c "$(declare -f vm); vm \
+            -drive file=usb.qcow2,format=qcow2,if=virtio \
+            -drive file=internal.qcow2,format=qcow2,if=virtio \
+            -chardev file,id=rep,path=vm-report-install-run.txt -device virtserialport,chardev=rep,name=org.sgo.report \
+            -chardev file,id=inst,path=vm-install.txt -device virtserialport,chardev=inst,name=org.sgo.install \
+            -serial file:vm-serial-install.log" &
+          qpid=$!
+          for i in $(seq 1 290); do grep -q SGO-INSTALL-END vm-install.txt 2>/dev/null && break; sleep 10; done
+          sudo pkill -f "file=internal.qcow2" || true; wait "$qpid" 2>/dev/null
+          echo "---- installer log (end) ----"; tail -n 60 vm-install.txt
+          df -h / | tail -n1
+          rm -f usb.qcow2
+          grep -q 'SGO-INSTALL-END rc=0' vm-install.txt || { echo "::error::the installer failed in the VM"; rm -f internal.qcow2; exit 1; }
+          # 2. Boot the installed disk on its own (no USB image attached).
+          sudo timeout 900 bash -c "$(declare -f vm); vm \
+            -drive file=internal.qcow2,format=qcow2,if=virtio \
+            -monitor unix:qmon2.sock,server=on,wait=off \
+            -chardev file,id=rep,path=vm-report-installed.txt -device virtserialport,chardev=rep,name=org.sgo.report \
+            -serial file:vm-serial-installed.log" &
+          qpid=$!
+          for i in $(seq 1 85); do grep -q SGO-REPORT-END vm-report-installed.txt 2>/dev/null && break; sleep 10; done
+          sudo python3 tests/vm/screendump.py qmon2.sock vm-screen-installed.png || echo "screenshot failed"
+          sudo pkill -f "file=internal.qcow2" || true; wait "$qpid" 2>/dev/null
+          rm -f internal.qcow2
+          echo "---- installed system report ----"; cat vm-report-installed.txt
+          r=vm-report-installed.txt
+          grep -q SGO-REPORT-END $r || { echo "::error::the installed system did not finish booting"; exit 1; }
+          grep -q '^root_disk=ROOT=vda ' $r || { echo "::error::installed system is not running from the installed disk"; exit 1; }
+          grep -q '^installed_marker=.*SGO_VERSION=' $r || { echo "::error::install marker missing"; exit 1; }
+          grep -q 'plasma_running=yes' $r || { echo "::error::Plasma not running on the installed system"; exit 1; }
+          grep -q 'shell=org.kde.plasma.mobileshell' $r || { echo "::error::touch shell not running on the installed system"; exit 1; }
+          grep -q '^tablet_user=uid=1000(tablet)' $r || { echo "::error::tablet user missing on the installed system"; exit 1; }
+          grep -q 'firewall=active' $r || { echo "::error::firewall not active on the installed system"; exit 1; }
+          grep -q 'guard=PROTECTED' $r || { echo "::error::Android guard not protected on the installed system"; exit 1; }
+          echo "INSTALLER TEST PASSED"
 
       - name: Compress, checksum, manifest
         run: |
@@ -233,6 +287,12 @@ jobs:
             disk-layout.txt
             vm-report.txt
             vm-serial.log
+            vm-screen-portrait.png
+            vm-install.txt
+            vm-report-install-run.txt
+            vm-report-installed.txt
+            vm-serial-installed.log
+            vm-screen-installed.png
             vm-screen.png
             packages.txt
           if-no-files-found: ignore

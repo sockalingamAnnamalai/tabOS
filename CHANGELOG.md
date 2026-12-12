@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.0-dev (2026-12-12): Phase 2 starts: install to the tablet, focus mode
+
+**Install to the tablet** (Phase 2; the Phase 1 "never touch the internal drive" rule is lifted for this, by the owner's decision)
+- New **Install tabOS to this tablet** on the home screen: copies the running tabOS from the USB stick to the tablet's own storage, **erasing it**. It runs only when started by hand and confirmed by typing ERASE; only from a USB drive; only to built-in storage (never USB drives, memory cards or the running disk); not below 30% battery. Uses bootc (`image copy-to-storage`, `install to-disk`) and adds a "tabOS" firmware boot entry. See docs/INSTALL_TO_TABLET.md.
+- The tablet account is now defined in the OS image itself, so an installed system has it too.
+- CI installs every surface build to an empty disk in a virtual machine and boots that disk alone, checking the touch shell, tablet account, firewall and Android protection.
+
+**Focus mode** (on by default; Tools → Focus mode)
+- The app in front gets the highest processor and disk priority; apps behind it get the lowest, so they barely run while you use the front app. They are not frozen: music, the terminal and Android keep running, and closing apps from the switcher still works.
+
+**Carried over from 0.3.2 (not released separately)**
+- **The dock fits in portrait.** Each dock icon is one home-screen column wide, and portrait had 4 columns for 5 dock icons, so the last icon ran off the screen (seen on the Surface Go). Portrait now has 5 columns (landscape: 5 rows of 6).
+- **Louder sound:** the volume can go up to 150% (status bar slider and volume keys). Above 100% the sound is boosted digitally and may distort at the very top.
+- Tablet diagnostics include the sound chip's controls and levels, to find why the speakers are quiet.
+- The CI test boot now also takes a portrait screenshot.
+
 ## 0.3.1-dev (2026-12-11): Android fixed, snappier, refreshed look
 
 **Look**

@@ -38,6 +38,46 @@ sleep 25
   echo "dirty_bytes=$(sysctl -n vm.dirty_bytes 2>/dev/null)"
   echo "mandb_masked=$(systemctl is-enabled fedora-atomic-desktop-mandb-update.service 2>&1)"
   echo "wallpaper=$(grep -h -o 'SGO-[A-Za-z]*' "$home/.config/plasma-org.kde.plasma.mobileshell-appletsrc" 2>/dev/null | sort -u | tr '\n' ' ')"
+  echo "root_disk=$(/usr/libexec/sgo/sgo-install-disks --root)"
+  echo "install_candidates=$(/usr/libexec/sgo/sgo-install-disks | cut -f1,2 | tr '\t\n' ': ')"
+  echo "installed_marker=$(tr '\n' ' ' < /var/lib/sgo/installed-from-usb 2>/dev/null)"
+  echo "tablet_user=$(id tablet 2>&1)"
   echo "blame=$(systemd-analyze blame 2>/dev/null | head -n 8 | awk '{print $2"="$1}' | tr '\n' ' ')"
   echo "SGO-REPORT-END"
 } > "$out" 2>&1
+
+# CI only: after the landscape screenshot, turn the screen to portrait so CI can
+# take a second screenshot (checks that the dock fits in portrait).
+sleep 40
+uid=$(id -u tablet)
+runuser -u tablet -- env XDG_RUNTIME_DIR="/run/user/$uid" WAYLAND_DISPLAY=wayland-0 \
+    DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+    kscreen-doctor output.1.rotation.left >/dev/null 2>&1 || true
+
+# CI only: focus mode. Open two apps; the one opened last is in front and should
+# get the high priority, the other the low one. (CI takes the portrait screenshot
+# about 75 s after the report, so wait for it first.)
+sleep 50
+as_tablet() {
+    runuser -u tablet -- env XDG_RUNTIME_DIR="/run/user/$uid" WAYLAND_DISPLAY=wayland-0 \
+        DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" "$@"
+}
+{
+    echo "focus_script_loaded=$(as_tablet qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.isScriptLoaded sgo-focus 2>&1)"
+    as_tablet kioclient exec /usr/share/applications/org.kde.kalk.desktop >/dev/null 2>&1 &
+    sleep 15
+    as_tablet kioclient exec /usr/share/applications/org.kde.kwrite.desktop >/dev/null 2>&1 &
+    sleep 15
+    echo "focus_status=$(as_tablet /usr/libexec/sgo/sgo-focus status 2>&1 | tr '\n' ';')"
+    echo "SGO-FOCUS-END"
+} >> "$out" 2>&1
+
+# CI only: installer test. CI attaches an empty disk as the "internal storage"
+# and a second report port; install to it (the next CI boot starts from it).
+if [ -e /dev/virtio-ports/org.sgo.install ] && [ -b /dev/vdb ]; then
+    # The USB image is only 14 GB here (it grows on USB drives only); grow it
+    # so the system copy (about 7 GB) fits, as it does on the tablet's stick.
+    { SGO_GROW_CI=1 /usr/libexec/sgo/sgo-grow-usb; df -h /var | tail -n1
+      SGO_INSTALL_CI=1 /usr/libexec/sgo/sgo-install-root vdb; echo "SGO-INSTALL-END rc=$?"; } \
+        > /dev/virtio-ports/org.sgo.install 2>&1
+fi

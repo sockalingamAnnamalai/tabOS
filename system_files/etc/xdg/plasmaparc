@@ -1,0 +1,4 @@
+# Let the volume go up to 150%. The Surface Go's speakers are quiet at 100%;
+# above 100% the sound is boosted digitally and may distort at the very top.
+[General]
+RaiseMaximumVolume=true

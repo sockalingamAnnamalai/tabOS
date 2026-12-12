@@ -22,6 +22,7 @@ sec() { echo; echo "### $*"; }
   ip -br addr | grep -v '^lo'; rfkill list 2>/dev/null
   sec "android"; waydroid status 2>&1; ls -la /var/lib/waydroid/images 2>&1 | tail -n +2
   sec "android network security"; /usr/libexec/sgo/sgo-android-guard status 2>&1; cat /run/sgo/selftest.txt 2>/dev/null
+  sec "focus mode"; kreadconfig6 --file kwinrc --group Plugins --key sgo-focusEnabled --default true; /usr/libexec/sgo/sgo-focus status 2>&1
   sec "memory"; free -m; swapon --show; zramctl 2>/dev/null
   sec "storage"; df -h -x tmpfs -x devtmpfs; lsblk -o NAME,SIZE,TYPE,TRAN,FSTYPE,MOUNTPOINTS
   sec "services"; systemctl --failed --no-legend

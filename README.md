@@ -1,21 +1,18 @@
-# Surface Go Tablet OS: Phase 1 (USB prototype)
+# tabOS: a touch-first Linux OS for the Surface Go (Phase 2)
 
-A touch-first Linux OS for the Microsoft Surface Go that runs from a USB stick, leaves Windows untouched, and runs Android apps that **can use the internet but can't reach anything on your home network**.
+A tablet OS for the Microsoft Surface Go with an iPad-style home screen and Android apps that **can use the internet but can't reach anything on your home network**.
 
-It's built on Fedora Kinoite 45 (Fedora Atomic) with Plasma Mobile and Waydroid. The image is built automatically by GitHub Actions.
+It's built on Fedora Kinoite 45 (Fedora Atomic) with Plasma Mobile and Waydroid. GitHub Actions builds and tests every version, including installing it to an empty disk in a virtual machine and starting the installed system.
 
-> **Status: experimental.** The Android network isolation is implemented and passes all 31 automated lab checks. The OS image build, the VM boot test and all tablet hardware tests are **pending the first GitHub Actions run and your tablet**. See docs/SURFACE_GO_TEST_PLAN.md.
+> **Status: experimental.** Phase 1 (running from a USB stick) works on a Surface Go. Phase 2 adds **an installer to the tablet's own storage** (it erases what is there) and **focus mode**. Tablet tests still open are listed in docs/SURFACE_GO_TEST_PLAN.md.
 
 ## Quick start
 
-1. **Put this folder on GitHub** as a **public** repository (no secrets inside). Then open **Actions** → **build-usb-image** → **Run workflow**. A build takes about 1–2 hours.
-2. **Download** the artifact `sgo-tablet-…-stock` from the finished run and unzip it. You get an `.img.xz` file.
-3. **Before touching UEFI**, save your Windows **BitLocker recovery key** (https://aka.ms/myrecoverykey).
-4. **Flash** the `.img.xz` to a 16 GB+ USB stick with **balenaEtcher**.
-5. **Boot the Go:** shut down, plug in the stick, hold **Volume Down**, press **Power**.
-6. **Use it:** connect Wi-Fi (swipe down from the top), then tap **Android**.
-
-To get back to Windows, shut down, unplug the stick and power on.
+1. **Download** the artifact `sgo-tablet-…-surface` from the latest successful run in **Actions** (a zip).
+2. **Flash** it to a USB stick from a Mac: `bash tools/mac/flash-usb.sh <the .zip> <disk>` (it writes only the data and verifies it). Other systems: balenaEtcher with the `.img.xz` inside the zip.
+3. **Boot the Go from the stick:** shut down, plug in the stick, hold **Volume Down**, press **Power**. The `surface` image needs Secure Boot off.
+4. **Use it:** connect Wi-Fi (swipe down from the top), then tap **Android**.
+5. **Optional: install to the tablet** with **Install tabOS to this tablet** on the home screen. See docs/INSTALL_TO_TABLET.md first: it erases the tablet's own storage.
 
 ## Build it yourself (Linux x86-64 with podman)
 

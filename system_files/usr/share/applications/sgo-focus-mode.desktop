@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Focus mode
+Comment=Give the app you're using the processor and storage first
+Exec=sgo-focus-mode
+Icon=preferences-system-performance
+Terminal=false
+Categories=System;

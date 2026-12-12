@@ -1,0 +1,46 @@
+#!/usr/bin/bash
+# Focus mode (runs as the user).
+#   sgo-focus apply FRONT_PID-PID-PID...   front app: highest priority; others: lowest
+#   sgo-focus reset                        every app back to normal priority
+#   sgo-focus status                       list app priorities
+# Priorities are systemd CPU and disk (IO) weights on each app's unit: 1000 for
+# the app in front, 1 for apps behind it, 100 (normal) for everything else.
+# The disk weight takes effect with the BFQ scheduler used for USB drives.
+# Apps that should keep running at full speed in the background (music player,
+# terminal, Android) are never lowered.
+set -uo pipefail
+FRONT="CPUWeight=1000 IOWeight=1000"
+BACK="CPUWeight=1 IOWeight=1"
+NORMAL="CPUWeight=100 IOWeight=100"
+KEEP_RE='elisa|konsole|waydroid|vlc|sgo-'
+
+unit_of() { # app unit (app-*.service / app-*.scope) that a process belongs to
+    sed -n 's|^0::.*/\(app-[^/]*\.\(scope\|service\)\)$|\1|p' "/proc/$1/cgroup" 2>/dev/null | head -n1
+}
+set_prio() { # unit, property list
+    # shellcheck disable=SC2086
+    systemctl --user set-property --runtime "$1" $2 >/dev/null 2>&1
+}
+app_units() {
+    systemctl --user list-units --no-legend --plain 'app-*' 2>/dev/null | awk '{print $1}' | grep -E '\.(scope|service)$'
+}
+
+case "${1:-}" in
+    apply)
+        IFS=- read -ra pids <<<"${2:?usage: sgo-focus apply FRONT_PID-PID...}"
+        front=$(unit_of "${pids[0]}")
+        [ -n "$front" ] || exit 0
+        set_prio "$front" "$FRONT"
+        for p in "${pids[@]:1}"; do
+            u=$(unit_of "$p")
+            [ -n "$u" ] && [ "$u" != "$front" ] || continue
+            if [[ "$u" =~ $KEEP_RE ]]; then set_prio "$u" "$NORMAL"; else set_prio "$u" "$BACK"; fi
+        done ;;
+    reset)
+        for u in $(app_units); do set_prio "$u" "$NORMAL"; done ;;
+    status)
+        for u in $(app_units); do
+            printf '%s cpu=%s io=%s\n' "$u" "$(systemctl --user show -p CPUWeight --value "$u")" "$(systemctl --user show -p IOWeight --value "$u")"
+        done ;;
+    *) echo "usage: sgo-focus {apply PIDS|reset|status}" >&2; exit 64 ;;
+esac

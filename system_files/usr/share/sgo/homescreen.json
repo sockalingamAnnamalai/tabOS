@@ -1,6 +1,6 @@
 {
-  "_comment": "Tablet home screen. Positions are in landscape (row 0 = top, column 0 = left) on a grid of 4 rows x 6 columns. sgo-first-login converts them for Plasma Mobile's Folio home screen. The build fails if an app listed here is missing.",
-  "landscape_rows": 4,
+  "_comment": "Tablet home screen. Positions are in landscape (row 0 = top, column 0 = left) on a grid of 5 rows x 6 columns (5 rows = 5 columns in portrait, so the 5-icon dock fits: each dock icon gets one column's width). sgo-first-login converts them for Plasma Mobile's Folio home screen. The build fails if an app listed here is missing.",
+  "landscape_rows": 5,
   "landscape_columns": 6,
   "settings": {
     "delegateIconSize": 64,
@@ -35,7 +35,9 @@
       "org.kde.spectacle.desktop",
       "org.kde.filelight.desktop",
       "org.kde.ark.desktop",
-      "systemsettings.desktop"
-    ]}
+      "systemsettings.desktop",
+      "sgo-focus-mode.desktop"
+    ]},
+    {"row": 1, "column": 4, "app": "sgo-install.desktop"}
   ]
 }

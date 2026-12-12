@@ -54,6 +54,13 @@ chk "selftest compiles" python3 -m py_compile /usr/libexec/sgo/sgo-android-selft
 chk "internal disks hidden from desktop" test -f /usr/lib/udev/rules.d/60-sgo-hide-internal-disks.rules
 chk "zram configured (zstd)" grep -q 'compression-algorithm = zstd' /etc/systemd/zram-generator.conf
 chk "no installer (anaconda) in image" bash -c '! rpm -q anaconda-core'
+chk "tabOS installer present (manual, Phase 2)" test -x /usr/bin/sgo-install
+chk "installer refuses unless running from USB" grep -q 'ROOT_TRAN:-}" != usb' /usr/libexec/sgo/sgo-install-root
+chk "installer CI override needs a virtual machine" grep -q 'SGO_INSTALL_CI:-}" = 1 \] && systemd-detect-virt -q --vm' /usr/libexec/sgo/sgo-install-root
+chk "installer service is not enabled at boot" bash -c '! ls /etc/systemd/system/*.wants/sgo-install@* 2>/dev/null | grep -q .'
+chk "tablet account defined for installed systems" grep -q '^u tablet 1000' /usr/lib/sysusers.d/sgo-tablet.conf
+chk "bootc can copy and install the running system" bash -c 'bootc image copy-to-storage --help >/dev/null && bootc install to-disk --help | grep -q -- --source-imgref'
+chk "focus mode KWin script installed and on" bash -c 'test -f /usr/share/kwin/scripts/sgo-focus/contents/code/main.js && grep -qx "sgo-focusEnabled=true" /etc/xdg/kwinrc'
 chk "no SSH server enabled" bash -c '! systemctl is-enabled sshd.service 2>/dev/null | grep -qx enabled'
 chk "Waydroid's own launcher hidden" grep -qx 'NoDisplay=true' /usr/share/applications/Waydroid.desktop
 chk "lock screen off by default (no password in Phase 1)" grep -qx 'LockOnResume=false' /etc/xdg/kscreenlockerrc
@@ -72,6 +79,8 @@ chk "android launcher never gives up while Android is starting" grep -q 'Keep wa
 chk "touch apps installed" bash -c 'rpm -q plasma-settings kclock kweather kalk koko okular elisa-player >/dev/null'
 chk "home screen layout valid" bash -c '/usr/libexec/sgo/sgo-homescreen-js /usr/share/sgo/homescreen.json | grep -q sgo-folio-configured'
 chk "Plasma Mobile first-run wizard skipped" grep -qx 'wizardRun=true' /etc/xdg/plasmamobilerc
+chk "volume can go above 100%" grep -qx 'RaiseMaximumVolume=true' /etc/xdg/plasmaparc
+chk "home screen has 5 columns in portrait (dock fits)" grep -q '"landscape_rows": 5' /usr/share/sgo/homescreen.json
 chk "apps use the whole screen (panels auto-hide)" grep -qx 'autoHidePanelsEnabled=true' /etc/xdg/plasmamobilerc
 chk "Plasma Welcome tour removed" bash -c '! rpm -q plasma-welcome >/dev/null 2>&1'
 chk "first-login setup executable" test -x /usr/libexec/sgo/sgo-first-login

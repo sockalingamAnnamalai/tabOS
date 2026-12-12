@@ -1,0 +1,6 @@
+[Unit]
+Description=Focus mode: prioritise the app in front (%i)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/sgo/sgo-focus apply %i

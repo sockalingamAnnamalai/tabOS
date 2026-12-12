@@ -1,0 +1,41 @@
+#!/usr/bin/bash
+# Lists disks the installer may install to, one per line:
+#   NAME<TAB>SIZE_BYTES<TAB>MODEL<TAB>PARTITION LABELS
+# Only the tablet's INTERNAL storage qualifies: a whole disk that is not
+# removable, not USB, not the disk tabOS is running from, and at least 30 GB.
+# Also prints "ROOT=<disk> ROOT_TRAN=<transport>" on stderr-free first line
+# when called with --root.
+set -uo pipefail
+MIN_BYTES=$((30 * 1000 * 1000 * 1000))
+
+root_disk() {
+    local src part
+    src=$(findmnt -nvo SOURCE /sysroot 2>/dev/null || findmnt -nvo SOURCE /)
+    part=$(readlink -f "$src")
+    lsblk -no PKNAME "$part" 2>/dev/null | head -n1
+}
+
+if [ "${1:-}" = "--root" ]; then
+    d=$(root_disk)
+    echo "ROOT=$d ROOT_TRAN=$(lsblk -dno TRAN "/dev/$d" 2>/dev/null | tr -d ' ')"
+    exit 0
+fi
+
+root=$(root_disk)
+lsblk -dnbo NAME,TYPE,RM,TRAN,SIZE 2>/dev/null | while read -r name type rm tran size; do
+    # lsblk leaves TRAN empty for eMMC/virtio, which shifts the columns.
+    if [ -z "${size:-}" ]; then size=$tran; tran=""; fi
+    [ "$type" = disk ] || continue
+    case "$name" in loop*|zram*|sr*|ram*|*boot[0-9]|*rpmb) continue ;; esac
+    [ "$name" = "$root" ] && continue
+    [ "$rm" = 0 ] || continue
+    [ "$tran" = usb ] && continue
+    # mmcblk is either built-in eMMC (type MMC) or a memory card (type SD): never a card.
+    case "$name" in mmcblk*)
+        [ "$(cat "/sys/block/$name/device/type" 2>/dev/null)" = MMC ] || continue ;;
+    esac
+    [ "$size" -ge "$MIN_BYTES" ] 2>/dev/null || continue
+    model=$(lsblk -dno MODEL "/dev/$name" 2>/dev/null | sed 's/ *$//')
+    labels=$(lsblk -nro PARTLABEL,LABEL "/dev/$name" 2>/dev/null | tr ' ' '\n' | grep -v '^$' | sort -u | head -n 6 | tr '\n' ' ')
+    printf '%s\t%s\t%s\t%s\n' "$name" "$size" "${model:-internal storage}" "$labels"
+done

@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [{ "Name": "tabOS" }],
+        "Description": "The app in front gets the processor and storage first; apps behind it get the least",
+        "EnabledByDefault": true,
+        "Id": "sgo-focus",
+        "Name": "Focus mode"
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}

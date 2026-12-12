@@ -1,0 +1,9 @@
+[Unit]
+Description=Install tabOS to internal storage %i (erases it)
+# Only from the "Install tabOS to this tablet" app; never automatic.
+RefuseManualStop=yes
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/sgo/sgo-install-root %i
+TimeoutStartSec=infinity

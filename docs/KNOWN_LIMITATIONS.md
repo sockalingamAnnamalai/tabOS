@@ -56,3 +56,11 @@ Anyone with the stick can read its contents.
 - Android's first start never finished on 0.2 and 0.3.0: Android was paused while its window was closed (fixed in 0.3.1). Started with its window open, the first start finished on the Surface Go with a USB 2.0 stick; the exact time was not measured.
 - The 0.3.1 speed changes (write limits, BFQ, fewer boot jobs) have not been measured on the tablet yet. BFQ applies to USB disks only, which the CI virtual machine does not use.
 - During that first start Android may show "isn't responding" messages for its own system parts. Choosing Close (or Wait) is harmless; they come from the slow stick. Seen on 0.3.0 on the Surface Go with a USB 2.0 stick.
+
+**Phase 2: installer and focus mode (0.4)**
+- The installer has only been tested in a virtual machine. The first install on a real Surface Go is untested; keep the USB stick as the way back.
+- Installing erases the tablet's own storage. FydeOS can only come back through FydeOS's own installer.
+- Android apps and files on the USB stick are not copied to the installed system.
+- Updates are still manual (flash a new stick and reinstall, which erases the tablet's data again). Updating in place is a later Phase 2 step.
+- Focus mode lowers background apps' processor and disk priority; it does not freeze them, so they keep their memory. Android's container runs as a system service and is not affected. Disk priority only applies where the disk uses the BFQ scheduler (USB drives); on internal storage only the processor priority is guaranteed.
+- Focus mode relies on apps being started as their own systemd units (Plasma does this for apps opened from the home screen). An app started from a terminal shares the terminal's priority.

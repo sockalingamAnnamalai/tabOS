@@ -1,0 +1,101 @@
+#!/usr/bin/bash
+# "Install tabOS to this tablet": copies tabOS from the USB drive to the
+# tablet's internal storage, ERASING everything on it (e.g. FydeOS).
+# Runs as the logged-in user; the work is done by sgo-install@<disk>.service.
+set -uo pipefail
+TITLE="Install tabOS"
+RUN_DIR=/run/sgo
+dlg() { kdialog --title "$TITLE" "$@"; }
+QDBUS=$(command -v qdbus6 || command -v qdbus-qt6 || command -v qdbus || echo true)
+PROG=""
+progress_open() { PROG=$(dlg --progressbar "$1" 4 2>/dev/null) || PROG=""; }
+progress_set() {
+    [ -n "$PROG" ] || return 0
+    # shellcheck disable=SC2086
+    $QDBUS $PROG Set "" value "$1" >/dev/null 2>&1
+    # shellcheck disable=SC2086
+    $QDBUS $PROG setLabelText "$2" >/dev/null 2>&1
+}
+progress_close() { [ -n "$PROG" ] && { # shellcheck disable=SC2086
+    $QDBUS $PROG close >/dev/null 2>&1; }; PROG=""; }
+trap progress_close EXIT
+gb() { awk -v b="$1" 'BEGIN{printf "%.0f", b/1e9}'; }
+
+eval "$(/usr/libexec/sgo/sgo-install-disks --root)"
+if [ "${ROOT_TRAN:-}" != usb ]; then
+    dlg --msgbox "tabOS is already running from this tablet's own storage.\n\nThere is nothing to install."
+    exit 0
+fi
+if systemctl list-units --state=activating,active --no-legend 'sgo-install@*' 2>/dev/null | grep -q .; then
+    dlg --sorry "An installation is already running."
+    exit 1
+fi
+
+mapfile -t disks < <(/usr/libexec/sgo/sgo-install-disks)
+if [ "${#disks[@]}" -eq 0 ]; then
+    dlg --error "No internal storage of at least 30 GB was found.\n\nNothing was changed."
+    exit 1
+fi
+if [ "${#disks[@]}" -eq 1 ]; then
+    choice=${disks[0]}
+else
+    args=()
+    for d in "${disks[@]}"; do
+        IFS=$'\t' read -r n s m _ <<<"$d"
+        args+=("$n" "$m, $(gb "$s") GB (/dev/$n)" off)
+    done
+    sel=$(dlg --radiolist "Install to which internal storage?" "${args[@]}") || exit 1
+    choice=$(printf '%s\n' "${disks[@]}" | awk -F'\t' -v n="$sel" '$1==n')
+    [ -n "$choice" ] || exit 1
+fi
+IFS=$'\t' read -r name size model labels <<<"$choice"
+size_gb=$(gb "$size")
+
+dlg --warningcontinuecancel "Install tabOS to this tablet?\n\nThis ERASES EVERYTHING on the tablet's internal storage:\n   $model, $size_gb GB (/dev/$name)\n   currently holds: ${labels:-unknown contents}\n\nThe operating system that is on it now (for example FydeOS) and all its files will be gone for good. Copy anything you want to keep first.\n\nIt takes 30-60 minutes from a USB 2.0 stick. Keep the tablet plugged in and don't remove the USB stick until it says it's finished." \
+    --continue-label "Continue" || exit 1
+
+typed=$(dlg --inputbox "Last check: type ERASE (in capitals) to erase the $size_gb GB internal storage and install tabOS." "") || exit 1
+if [ "$typed" != ERASE ]; then
+    dlg --sorry "You typed \"$typed\", not ERASE. Nothing was changed."
+    exit 1
+fi
+
+# Ignore a status file left by an earlier run: only a newer one counts.
+before=$(stat -c %Y "$RUN_DIR/install.status" 2>/dev/null || echo 0)
+if ! systemctl start --no-block "sgo-install@$name.service"; then
+    dlg --error "The installer could not be started. Nothing was changed."
+    exit 1
+fi
+
+progress_open "Starting…"
+start=$(date +%s); last=""
+for _ in $(seq 1 14400); do   # up to 4 hours
+    s=""
+    if [ "$(stat -c %Y "$RUN_DIR/install.status" 2>/dev/null || echo 0)" -gt "$before" ]; then
+        s=$(cat "$RUN_DIR/install.status" 2>/dev/null || true)
+    fi
+    mins=$(( ($(date +%s) - start) / 60 ))
+    case "$s" in
+        STEP*) n=${s#STEP }; n=${n%%/*}
+               progress_set "$((n - 1))" "Step ${s#STEP }\n\n$mins min so far. Keep the tablet plugged in." ;;
+        DONE*) progress_close
+               if dlg --yesno "tabOS is installed on this tablet.\n\nNext: shut down, unplug the USB stick, then press the power button. The tablet will start from its own storage.\n\nKeep the USB stick: it can reinstall tabOS later." \
+                      --yes-label "Shut down now" --no-label "Later"; then
+                   systemctl poweroff
+               fi
+               exit 0 ;;
+        FAILED*) progress_close
+                 dlg --error "Installation failed:\n\n${s#FAILED }\n\nThe details are in /var/log/sgo-install.log. Tablet diagnostics include them."
+                 exit 1 ;;
+    esac
+    if [ "$s" = "$last" ] && ! systemctl is-active --quiet "sgo-install@$name.service" && [ "$mins" -ge 1 ]; then
+        sleep 3
+        [ "$(stat -c %Y "$RUN_DIR/install.status" 2>/dev/null || echo 0)" -gt "$before" ] &&
+            case "$(cat "$RUN_DIR/install.status" 2>/dev/null)" in DONE*|FAILED*) continue ;; esac
+        progress_close
+        dlg --error "The installer stopped unexpectedly. The details are in /var/log/sgo-install.log."
+        exit 1
+    fi
+    last=$s
+    sleep 1
+done

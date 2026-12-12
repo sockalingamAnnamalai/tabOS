@@ -1,11 +1,17 @@
 // Let the person at the tablet run ONLY these narrowly scoped system tasks
-// without an admin password (Phase 1 has no admin account by design).
+// without an admin password (there is no admin account by design).
 polkit.addRule(function (action, subject) {
     if (action.id !== "org.freedesktop.systemd1.manage-units") return;
     if (!subject.local || !subject.active) return;
     var allowed = ["sgo-android-setup.service", "sgo-android-selftest.service",
                    "sgo-android-recover.service", "sgo-diagnostics.service"];
     if (allowed.indexOf(action.lookup("unit")) >= 0 && action.lookup("verb") === "start") {
+        return polkit.Result.YES;
+    }
+    // Phase 2 installer: started only from the "Install tabOS to this tablet"
+    // app after the person typed ERASE. The service itself refuses unless tabOS
+    // runs from a USB drive and the target is internal storage.
+    if (/^sgo-install@[a-z0-9]+\.service$/.test(action.lookup("unit")) && action.lookup("verb") === "start") {
         return polkit.Result.YES;
     }
 });

@@ -1,0 +1,16 @@
+#!/usr/bin/bash
+# Turn focus mode on or off (Tools -> Focus mode).
+set -uo pipefail
+TITLE="Focus mode"
+QDBUS=$(command -v qdbus6 || command -v qdbus-qt6 || command -v qdbus || echo true)
+on=$(kreadconfig6 --file kwinrc --group Plugins --key sgo-focusEnabled --default true)
+if [ "$on" = true ]; then state="ON"; ask="Turn it off"; else state="OFF"; ask="Turn it on"; fi
+kdialog --title "$TITLE" --yesno "Focus mode is $state.\n\nWhen it's on, the app you're using gets the processor and storage first, and apps in the background get almost nothing until you switch back to them. Music, the terminal and Android keep running normally.\n\n$ask?" \
+    --yes-label "$ask" --no-label "Cancel" || exit 0
+if [ "$on" = true ]; then
+    kwriteconfig6 --file kwinrc --group Plugins --key sgo-focusEnabled false
+    /usr/libexec/sgo/sgo-focus reset
+else
+    kwriteconfig6 --file kwinrc --group Plugins --key sgo-focusEnabled true
+fi
+$QDBUS org.kde.KWin /KWin reconfigure >/dev/null 2>&1

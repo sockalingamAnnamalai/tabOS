@@ -14,6 +14,8 @@ else
 fi
 run "executable bits on scripts" bash -c '! find system_files/usr/libexec system_files/usr/bin build_files -type f ! -perm -u+x | grep .'
 run "no secrets committed" bash -c '! grep -rIlE "(BEGIN (RSA|OPENSSH|EC) PRIVATE KEY|password *= *\"[^\"]+\")" --exclude-dir=.git . | grep .'
+run "polkit installer rule is limited to sgo-install@<disk>" grep -qF '/^sgo-install@[a-z0-9]+\.service$/' system_files/usr/share/polkit-1/rules.d/50-sgo.rules
+run "python syntax: VM screenshot helper" python3 -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' tests/vm/screendump.py
 run "polkit rules allow only start of sgo units" grep -q 'action.lookup("verb") === "start"' system_files/usr/share/polkit-1/rules.d/50-sgo.rules
 [ "$fails" -eq 0 ] && echo "STATIC CHECKS: ALL PASSED" || echo "STATIC CHECKS: $fails FAILED"
 [ "$fails" -eq 0 ]

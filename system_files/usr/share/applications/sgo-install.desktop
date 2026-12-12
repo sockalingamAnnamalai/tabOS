@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Install tabOS to this tablet
+GenericName=Installer
+Comment=Copy tabOS from the USB stick to the tablet's own storage (erases it)
+Exec=sgo-install
+Icon=system-software-install
+Terminal=false
+Categories=System;

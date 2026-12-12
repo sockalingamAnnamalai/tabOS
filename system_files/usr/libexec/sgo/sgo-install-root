@@ -1,0 +1,98 @@
+#!/usr/bin/bash
+# Installs the running tabOS to the tablet's internal storage, ERASING it.
+# Runs as root (sgo-install@<disk>.service), started only from the
+# "Install tabOS to this tablet" app after the person typed ERASE.
+# Progress for the app: /run/sgo/install.status ("STEP n/4 text", "DONE", "FAILED why").
+#
+# Safety rules enforced here (the app checks them too):
+#  - tabOS must be running from a USB drive (never from the disk being erased);
+#  - the target must be listed by sgo-install-disks (internal, not removable,
+#    not USB, not the running disk, at least 30 GB);
+#  - not on low battery.
+set -uo pipefail
+disk=${1:?usage: sgo-install-root <disk name, e.g. mmcblk0>}
+RUN_DIR=/run/sgo
+STATUS=$RUN_DIR/install.status
+LOG=/var/log/sgo-install.log
+STAGE=localhost/tabos-install
+mkdir -p "$RUN_DIR"
+exec > >(tee -a "$LOG") 2>&1
+echo "== $(date -Is) install to /dev/$disk"
+
+step() { echo "STEP $1/4 $2" > "$STATUS"; echo "== $2"; }
+fail() { echo "FAILED $*" > "$STATUS"; echo "FAILED: $*"; podman rmi -f "$STAGE" >/dev/null 2>&1; exit 1; }
+
+[ "$(id -u)" = 0 ] || fail "must run as root"
+# shellcheck disable=SC1090
+eval "$(/usr/libexec/sgo/sgo-install-disks --root)"
+if [ "${ROOT_TRAN:-}" != usb ]; then
+    # The CI test machine has no USB drive; allow it there only.
+    if [ "${SGO_INSTALL_CI:-}" = 1 ] && systemd-detect-virt -q --vm; then
+        echo "CI virtual machine: running from ${ROOT:-?} (${ROOT_TRAN:-no transport})"
+    else
+        fail "tabOS is not running from a USB drive, so it is already installed (or the drive could not be identified)."
+    fi
+fi
+/usr/libexec/sgo/sgo-install-disks | cut -f1 | grep -qx "$disk" \
+    || fail "/dev/$disk is not an internal disk that can be installed to."
+
+# Battery: refuse below 30% unless charging (a power cut mid-install leaves the
+# internal storage unbootable; the USB drive still works).
+for b in /sys/class/power_supply/BAT*; do
+    [ -e "$b/capacity" ] || continue
+    cap=$(cat "$b/capacity"); st=$(cat "$b/status" 2>/dev/null)
+    if [ "$cap" -lt 30 ] && [ "$st" != Charging ] && [ "$st" != Full ]; then
+        fail "Battery is at ${cap}%. Plug in the charger and try again."
+    fi
+done
+
+# The system copy (about 7 GB) is staged on the USB drive first.
+avail_kb=$(df --output=avail -k /var | tail -n1 | tr -d ' ')
+[ "$avail_kb" -ge $((9 * 1024 * 1024)) ] || fail "Not enough free space on the USB drive (need 9 GB free)."
+
+step 1 "Copying the system (about 7 GB; the slowest step on a USB 2.0 stick)"
+podman rmi -f "$STAGE" >/dev/null 2>&1
+bootc image copy-to-storage --target "$STAGE" || fail "Could not copy the running system."
+
+step 2 "Erasing the internal storage and installing tabOS"
+bootc install to-disk --wipe --filesystem btrfs \
+    --source-imgref "containers-storage:$STAGE" \
+    --target-transport containers-storage --target-imgref "$STAGE" \
+    --skip-fetch-check "/dev/$disk" || fail "Installing to /dev/$disk failed. The USB drive still works."
+
+step 3 "Making the tablet start from its own storage"
+udevadm settle 2>/dev/null
+esp=$(lsblk -nrpo NAME,PARTTYPE "/dev/$disk" | awk 'tolower($2)=="c12a7328-f81f-11d2-ba4b-00a0c93ec93b"{print $1; exit}')
+root_part=$(lsblk -nrpo NAME,FSTYPE "/dev/$disk" | awk '$2=="btrfs"{print $1; exit}')
+# Record the install on the new system (shown in diagnostics).
+if [ -n "$root_part" ]; then
+    t=/run/sgo-target; mkdir -p "$t"
+    if mount -o subvolid=5 "$root_part" "$t" 2>/dev/null || mount "$root_part" "$t" 2>/dev/null; then
+        for v in "$t"/ostree/deploy/*/var "$t"/*/ostree/deploy/*/var; do
+            [ -d "$v" ] || continue
+            mkdir -p "$v/lib/sgo"
+            { echo "installed=$(date -Is)"; grep "^SGO_VERSION=" /usr/share/sgo/version; } > "$v/lib/sgo/installed-from-usb"
+        done
+        umount "$t"
+    fi
+fi
+# Boot entry named "tabOS" first in the firmware's list (the firmware also finds
+# the standard fallback loader, so this is a convenience).
+if [ -n "$esp" ] && [ -d /sys/firmware/efi ] && command -v efibootmgr >/dev/null; then
+    partnum=$(cat "/sys/class/block/$(basename "$esp")/partition")
+    loader='\EFI\fedora\shimx64.efi'
+    m=/run/sgo-esp; mkdir -p "$m"
+    if mount -o ro "$esp" "$m" 2>/dev/null; then
+        [ -f "$m/EFI/fedora/shimx64.efi" ] || loader='\EFI\BOOT\BOOTX64.EFI'
+        umount "$m"
+    fi
+    efibootmgr -q -b 7AB0 -B >/dev/null 2>&1 || true   # replace an older tabOS entry
+    efibootmgr -q -c -b 7AB0 -d "/dev/$disk" -p "$partnum" -L tabOS -l "$loader" \
+        && echo "boot entry: tabOS -> $loader" || echo "boot entry: not created (fallback loader is used)"
+fi
+
+step 4 "Cleaning up"
+podman rmi -f "$STAGE" >/dev/null 2>&1 || true
+sync
+echo "DONE" > "$STATUS"
+echo "== $(date -Is) done"

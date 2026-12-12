@@ -37,6 +37,8 @@ if [ ! -f "$state/look-v1" ] && [ -n "$KW" ]; then
         $KW --file plasmamobilerc --group General --key "${kv%%=*}" "${kv#*=}"
     done
     $KW --file plasmamobilerc --group InitialStart --key wizardRun true
+    # Volume up to 150% (the Surface Go's speakers are quiet at 100%).
+    $KW --file plasmaparc --group General --key RaiseMaximumVolume true
     touch "$state/look-v1"; echo "look: applied"
 fi
 

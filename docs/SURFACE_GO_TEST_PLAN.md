@@ -22,23 +22,23 @@ Results are kept separate by where they were obtained. **Physical tests are only
 
 **Can't be validated in a VM:** touch, pen, rotation, Surface Wi-Fi and Bluetooth, battery, audio, suspend, thermals, Secure Boot on Surface firmware, and real Android app launch (Android isn't downloaded in CI).
 
-## C. Physical Surface Go tests (fill in)
+## C. Physical Surface Go tests (Phase 1 results; the open ones carry over to Phase 2)
 
 For each test, record **Actual result** and **Pass/Fail**. Open a terminal with **Konsole** from the app grid. "Diag" is the command to run if something fails.
 
 | # | Test | Expected | Diag | If it fails | Actual | Pass/Fail |
 |---|---|---|---|---|---|---|
 | 1 | USB boot (Volume Down + Power) | Boot menu, then Plasma Mobile within ~60 s | — | Boot order in Surface UEFI; another port/stick; `surface` variant needs Secure Boot off | PASS 2026-12-11 (surface image, Secure Boot off; first Etcher write was corrupt, re-flashed with tools/mac/flash-usb.sh and verified)| PASS |
-| 2 | Windows untouched | Unplug stick → Windows boots normally | — | Enter BitLocker recovery key if asked | | |
+| 2 | Internal OS untouched | Unplug stick → the tablet's own OS (FydeOS on this tablet) boots normally | — | Boot order in Surface UEFI | | |
 | 3 | Touchscreen | Taps and swipes accurate; multi-finger works | `grep Name /proc/bus/input/devices` | TROUBLESHOOTING → Touch | Taps and swipes accurate | PASS 2026-12-11 |
 | 4 | Pen | Draws, pressure works (try a drawing app) | `libinput list-devices` | Try the other kernel variant | | |
 | 5 | Wi-Fi | Networks listed, connects | `nmcli device; dmesg \| grep ath10k` | TROUBLESHOOTING → Wi-Fi | Connects to home Wi-Fi | PASS |
 | 6 | Bluetooth | Finds and pairs a device | `bluetoothctl show` | `rfkill list` | | |
 | 7 | Screen rotation | Rotates portrait ↔ landscape | `monitor-sensor` | TROUBLESHOOTING → Rotation | Rotates | PASS 2026-12-11 |
 | 8 | Battery | Correct % and charging state | `upower -d` | Diagnostics | | |
-| 9 | Audio | Sound plays, volume keys work | `wpctl status` | Diagnostics | | |
+| 9 | Audio | Sound plays, volume keys work | `wpctl status` | Diagnostics | Sound plays but is too quiet at full volume (0.3.1). 0.3.2 allows 150%; sound-chip levels not yet checked | PARTIAL |
 | 10 | On-screen keyboard | Appears in text fields | — | TROUBLESHOOTING → Keyboard | Appears in text fields | PASS 2026-12-11 |
-| 11 | Launcher, app grid, switching | Opens apps, switches smoothly | — | — | | |
+| 11 | Launcher, app grid, switching | Opens apps, switches smoothly | — | — | Works; apps sometimes hang (likely the USB 2.0 stick, not yet confirmed with `/proc/pressure/io`). Portrait: last dock icon ran off screen (fix in 0.3.2) | PARTIAL |
 | 12 | Android first setup | Downloads, finishes with "DONE" | `cat /run/sgo/android-setup.status` | TROUBLESHOOTING → Android | Download finished, but the launcher crashed mid-download and later treated the half-installed state as installed (launcher bug, fix queued) | PARTIAL |
 | 13 | Android app launch | Android UI and an app (e.g. F-Droid) open | `waydroid status` | Diagnostics | Android UI opens via `waydroid show-full-ui`; Android takes 3–5 min to finish starting on the USB 2.0 stick | PASS (slow) |
 | 14 | Android internet | Web page loads in an Android browser | `cat /run/sgo/selftest.txt` | Check Wi-Fi | Websites load in the Android browser | PASS |
@@ -50,3 +50,18 @@ For each test, record **Actual result** and **Pass/Fail**. Open a terminal with 
 | 20 | Thermals | Back not uncomfortably hot after 10 min use | `sensors` | — | | |
 | 21 | Idle RAM | Record "used" 2 min after login | `free -m` | — | | |
 | 22 | Boot time | Record seconds from Power to touch UI | `systemd-analyze` | — | | |
+
+## D. Phase 2 (started 2026-12-12)
+
+Phase 1 closed with tests 2, 4, 6, 8, 16-22 still open on the tablet; they carry over and should be run again on the **installed** system (results can differ from USB).
+
+| # | Test | Expected | Diag | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| P1 | Installer in CI | Installs to an empty disk in a VM; that disk boots alone to the touch shell with the tablet user, firewall and Android guard | CI step "Installer test" | | |
+| P2 | Install on the Surface Go | **Install tabOS to this tablet** finishes with "installed" | `/var/log/sgo-install.log` | | |
+| P3 | Boots from internal storage | USB unplugged: tabOS starts; Tablet diagnostics show `ROOT=mmcblk0` | Tablet diagnostics, "storage and installer" | | |
+| P4 | Speed on internal storage | Apps open without hanging; Android starts in a few minutes | `cat /proc/pressure/io` | | |
+| P5 | Focus mode | The app in front stays smooth while another app works in the background; `sgo-focus status` shows the front app at cpu=1000 | `/usr/libexec/sgo/sgo-focus status` | | |
+| P6 | USB stick still works | Plugging the stick in and booting from it still starts tabOS from the stick | — | | |
+| P7 | Portrait dock | All 5 dock icons fit in portrait | — | | |
+| P8 | Volume | Volume can go to 150%; louder than before | — | | |

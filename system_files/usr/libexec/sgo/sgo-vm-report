@@ -25,6 +25,7 @@ sleep 25
   echo "kernel=$(uname -r)"
   pid=$(pgrep -u tablet -x plasmashell | head -n1)
   echo "shell=$(tr '\0' '\n' < /proc/"$pid"/environ 2>/dev/null | grep -E '^PLASMA_DEFAULT_SHELL=' | cut -d= -f2)"
+  echo "windows=$(pgrep -u tablet -a -f 'plasma-welcome|plasma-mobile-initial-start|plasma-setup' | awk '{print $2}' | tr '\n' ' ')"
   echo "first_login_markers=$(ls "$home/.config/sgo" 2>/dev/null | tr '\n' ' ')"
   echo "first_login_log=$(tail -n 8 "$home/.config/sgo/first-login.log" 2>/dev/null | tr '\n' '|' | cut -c1-600)"
   echo "icons_user=$(grep -A3 '^\[Icons\]' "$home/.config/kdeglobals" 2>/dev/null | grep '^Theme=' | cut -d= -f2)"

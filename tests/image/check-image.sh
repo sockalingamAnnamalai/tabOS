@@ -65,6 +65,7 @@ chk "android launcher waits for boot" grep -q 'sys.boot_completed' /usr/bin/sgo-
 chk "android launcher never gives up while Android is starting" grep -q 'Keep waiting' /usr/bin/sgo-android
 chk "touch apps installed" bash -c 'rpm -q plasma-settings kclock kweather kalk koko okular elisa-player >/dev/null'
 chk "home screen layout valid" bash -c '/usr/libexec/sgo/sgo-homescreen-js /usr/share/sgo/homescreen.json | grep -q sgo-folio-configured'
+chk "Plasma Welcome tour removed" bash -c '! rpm -q plasma-welcome >/dev/null 2>&1'
 chk "first-login setup executable" test -x /usr/libexec/sgo/sgo-first-login
 chk "no secrets/keys baked in" bash -c '! ls /etc/ssh/ssh_host_*key 2>/dev/null | grep -q .'
 echo "== Image size: $(du -sxh / 2>/dev/null | cut -f1) (uncompressed root)"

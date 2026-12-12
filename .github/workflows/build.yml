@@ -165,6 +165,7 @@ jobs:
           grep -q 'guard=PROTECTED' vm-report.txt || { echo "Android guard not protected in VM"; exit 1; }
           grep -q 'shell=org.kde.plasma.mobileshell' vm-report.txt || { echo "the touch shell (Plasma Mobile) is not running"; exit 1; }
           grep -q 'folio_favorites=1' vm-report.txt || { echo "home screen dock was not set up"; exit 1; }
+          ! grep -qE '^windows=.*(welcome|initial-start|setup)' vm-report.txt || { echo "a first-run wizard is covering the home screen"; exit 1; }
 
       - name: Compress, checksum, manifest
         run: |

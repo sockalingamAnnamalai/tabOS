@@ -27,6 +27,17 @@ PACKAGES=(
 )
 
 pkg_install "${PACKAGES[@]}"
+
+# Fedora's Plasma Welcome tour is started by a KDE background service (not autostart)
+# and covers the tablet home screen on first login. It needs no replacement.
+log "Removing Plasma Welcome"
+for p in plasma-welcome-fedora plasma-welcome; do
+    if rpm -q "$p" >/dev/null 2>&1; then
+        dnf -y remove "$p" || die "could not remove $p"
+    fi
+done
+! rpm -q plasma-welcome >/dev/null 2>&1 || die "plasma-welcome still installed"
+require_rpm plasma-workspace plasma-mobile
 require_rpm plasma-mobile plasma-keyboard iio-sensor-proxy waydroid thermald \
             cloud-utils-growpart kdialog nftables python3 lxc dnsmasq \
             rsms-inter-fonts papirus-icon-theme swayidle \

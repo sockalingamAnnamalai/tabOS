@@ -61,12 +61,23 @@ sleep 30
     echo "focus_script_loaded=$(as_tablet "$QDBUS" org.kde.KWin /Scripting org.kde.kwin.Scripting.isScriptLoaded sgo-focus 2>&1)"
     # Start each app in its own app-*.scope, as the home screen does.
     echo "focus_wayland=${wl:-none}"
-    as_tablet systemd-run --user --scope -q -u app-org.kde.kalk-ci.scope kalk >/tmp/focus-kalk.log 2>&1 &
+    as_tablet env QT_QUICK_BACKEND=software systemd-run --user --scope -q -u app-org.kde.kalk-ci.scope kalk >/tmp/focus-kalk.log 2>&1 &
     sleep 15
     as_tablet systemd-run --user --scope -q -u app-org.kde.kwrite-ci.scope kwrite >/tmp/focus-kwrite.log 2>&1 &
     sleep 15
     echo "focus_app_errors=$(tail -n 3 /tmp/focus-kalk.log /tmp/focus-kwrite.log 2>/dev/null | tr '\n' ' ' | cut -c1-400)"
     echo "focus_status=$(as_tablet /usr/libexec/sgo/sgo-focus status 2>&1 | tr '\n' ';')"
+    # What KWin's focus script did (it logs each app that comes to the front).
+    echo "focus_kwin_log=$(journalctl -b --no-pager -o cat _COMM=kwin_wayland 2>/dev/null | grep -i 'sgo-focus' | tail -n 5 | tr '\n' ';' | cut -c1-500)"
+    echo "focus_units_log=$(journalctl -b --no-pager -o cat --user-unit 'sgo-focus@*' 2>/dev/null | tail -n 5 | tr '\n' ';' | cut -c1-400)"
+    # The priority part on its own, without KWin: kwrite in front, kalk behind.
+    kw=$(pgrep -u tablet -x kwrite | head -n1); ka=$(pgrep -u tablet -x kalk | head -n1)
+    if [ -n "$kw" ]; then
+        as_tablet /usr/libexec/sgo/sgo-focus apply "$kw${ka:+-$ka}"
+        echo "focus_direct=$(as_tablet /usr/libexec/sgo/sgo-focus status 2>&1 | grep -E 'kwrite|kalk' | tr '\n' ';')"
+    else
+        echo "focus_direct=kwrite not running"
+    fi
     echo "SGO-FOCUS-END"
 } >> "$out" 2>&1
 

@@ -19,6 +19,7 @@ function apply(active) {
             pids.push(all[i].pid);
         }
     }
+    print("sgo-focus: front " + active.resourceClass + " pids " + pids.join("-"));
     callDBus("org.freedesktop.systemd1", "/org/freedesktop/systemd1",
              "org.freedesktop.systemd1.Manager", "StartUnit",
              "sgo-focus@" + pids.join("-") + ".service", "replace");

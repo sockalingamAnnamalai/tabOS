@@ -163,6 +163,7 @@ jobs:
           grep -q '^wallpaper=.*SGO-Aurora' vm-report.txt || echo "::warning::the Aurora wallpaper was not applied"
           grep -q '^focus_script_loaded=true' vm-report.txt || echo "::warning::focus mode KWin script not loaded"
           grep -qE '^focus_status=.*kwrite[^;]* cpu=1000' vm-report.txt || echo "::warning::focus mode did not prioritise the app in front"
+          grep -qE '^focus_direct=.*kwrite[^;]* cpu=1000' vm-report.txt || echo "::warning::focus priority helper did not work when called directly"
 
       - name: Installer test in a virtual machine (install to an empty disk, then boot it)
         if: matrix.flavor == 'surface'
@@ -193,6 +194,9 @@ jobs:
           qpid=$!
           for i in $(seq 1 290); do grep -q SGO-INSTALL-END vm-install.txt 2>/dev/null && break; sleep 10; done
           sudo pkill -f "[f]ile=internal.qcow2" || true; wait "$qpid" 2>/dev/null || true
+          # Let the first VM fully exit and release its lock on the disk.
+          for i in $(seq 1 60); do pgrep -f "[f]ile=internal.qcow2" >/dev/null || break; sleep 1; done
+          sudo pkill -9 -f "[f]ile=internal.qcow2" || true; sleep 2
           echo "---- installer log (end) ----"; tail -n 60 vm-install.txt
           df -h / | tail -n1
           rm -f usb.qcow2

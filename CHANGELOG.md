@@ -3,7 +3,7 @@
 ## 0.5.0-dev (2026-12-13): updates from USB, screen-lock PIN
 
 **Update tabOS** (home screen): installs a signed update file from a USB stick, keeping apps and files; the previous version stays in the boot menu. See docs/UPDATES.md.
-- Builds of `main` export the system as `tabos-update-<version>.ociarchive` and sign it with Sigstore (GitHub's build identity, no stored key). The tablet copies the file, checks the signature came from this repository's build workflow, then runs `bootc switch`.
+- Builds of `main` export the system as `tabos-update-<version>.ociarchive` with a checksum file signed with Sigstore (GitHub's build identity, no stored key). The tablet copies the file, checks the signature came from this repository's build workflow and that the file matches the signed checksum, then runs `bootc switch`. (Signing the checksum rather than the 4 GB file: checking a signature on the file itself needs it all in memory.)
 - Weekly build every Monday, bringing in Fedora's latest fixes.
 - Builds only offer an image or update file when **every** test passes (the VM tests used to be allowed to fail).
 - CI installs to an empty disk, boots it, installs the build's own update file from a second disk, restarts and checks the updated system.

@@ -191,12 +191,14 @@ jobs:
           sudo skopeo copy --dest-compress "containers-storage:$IMAGE" "oci-archive:$u.ociarchive"
           sudo chown "$(id -u):$(id -g)" "$u.ociarchive"
           ls -l "$u.ociarchive"
-          cosign sign-blob --yes --bundle "$u.sigstore.json" "$u.ociarchive"
+          # Sign the small checksum file (the tablet can't hold the 4 GB file in memory
+          # to check a signature on it directly).
+          sha256sum "$u.ociarchive" > "$u.ociarchive.sha256"
+          cosign sign-blob --yes --bundle "$u.sigstore.json" "$u.ociarchive.sha256"
           # Check it the way the tablet does.
           cosign verify-blob --bundle "$u.sigstore.json" \
             --certificate-identity-regexp '^https://github\.com/sockalingamAnnamalai/tabOS/\.github/workflows/build\.yml@refs/(heads/main|tags/v[0-9][0-9.a-z-]*)$' \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$u.ociarchive"
-          sha256sum "$u.ociarchive" > "$u.ociarchive.sha256"
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$u.ociarchive.sha256"
 
       - name: Installer test in a virtual machine (install to an empty disk, boot it, update it)
         id: installtest
@@ -242,7 +244,7 @@ jobs:
           upd_args=""
           : > vm-update.txt
           if [ -f "$u.ociarchive" ]; then
-            mkdir -p upd && ln "$u.ociarchive" "$u.sigstore.json" upd/
+            mkdir -p upd && ln "$u.ociarchive" "$u.ociarchive.sha256" "$u.sigstore.json" upd/
             mkfs.ext4 -q -F -L TABOSUPDATE -d upd update-disk.img "$(( $(stat -c %s "$u.ociarchive") / 1048576 + 600 ))M"
             rm -rf upd
             upd_args="-drive file=update-disk.img,format=raw,if=virtio,readonly=on -chardev file,id=upd,path=vm-update.txt -device virtserialport,chardev=upd,name=org.sgo.update"

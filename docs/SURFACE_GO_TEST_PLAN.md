@@ -67,6 +67,6 @@ Phase 1 closed with tests 2, 4, 6, 8, 16-22 still open on the tablet; they carry
 | P8 | Volume | Volume can go to 150%; louder than before | — | | |
 | P9 | Update in CI | The installed VM installs the build's signed update file and restarts into it | CI step "Installer test", "UPDATE TEST PASSED" | | |
 | P10 | Update on the tablet | **Update tabOS** with a stick holding a newer update file: installs, restarts into the new version, apps and Android still there | `/var/log/sgo-update.log` | | |
-| P11 | Refuses a bad file | Rename any other big file to `tabos-update-9.9.9.ociarchive` with a copied `.sigstore.json`: Update tabOS refuses it ("signature is not valid") | `/var/log/sgo-update.log` | | |
+| P11 | Refuses a bad file | Rename any other big file to `tabos-update-9.9.9.ociarchive` with a copied `.ociarchive.sha256` and `.sigstore.json`: Update tabOS refuses it ("signature is not valid") | `/var/log/sgo-update.log` | | |
 | P12 | Screen-lock PIN | Tools → Screen lock PIN → set a PIN. Restart: the tablet locks and the PIN (on-screen keypad) unlocks it. Sleep/wake also asks for it. Remove the PIN: no lock screen | — | | |
 | P13 | Secure Boot state | Tablet diagnostics show "secure boot: on/off" | Tablet diagnostics | | |

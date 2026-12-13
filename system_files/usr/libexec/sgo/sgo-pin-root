@@ -36,7 +36,9 @@ fi
 if [ "$mode" = set ]; then
     IFS= read -r new || new=""
     [[ "$new" =~ ^[0-9]{4,12}$ ]] || { echo "BAD_PIN"; exit 3; }
-    printf '%s:%s\n' "$user" "$new" | chpasswd || { echo "FAILED"; exit 1; }
+    # chpasswd warns that a short PIN is a weak password; that is expected
+    # for a PIN, and its output must not mix with ours.
+    printf '%s:%s\n' "$user" "$new" | chpasswd >/dev/null 2>&1 || { echo "FAILED"; exit 1; }
     echo "OK"
 else
     usermod -p '!' "$user" || { echo "FAILED"; exit 1; }

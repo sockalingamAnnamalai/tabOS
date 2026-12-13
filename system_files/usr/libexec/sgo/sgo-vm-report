@@ -62,11 +62,16 @@ QDBUS=$(command -v qdbus6 || command -v qdbus-qt6 || command -v qdbus || echo qd
 sleep 30
 {
     echo "focus_script_loaded=$(as_tablet "$QDBUS" org.kde.KWin /Scripting org.kde.kwin.Scripting.isScriptLoaded sgo-focus 2>&1)"
-    # Start each app in its own app-*.scope, as the home screen does.
+    # Start each app as its own app-* unit of the user's service manager, as the
+    # home screen does. (A --scope started from this root service could not be
+    # moved into the user's tree, so the apps were outside any app unit.)
     echo "focus_wayland=${wl:-none}"
-    as_tablet env QT_QUICK_BACKEND=software systemd-run --user --scope -q -u app-org.kde.kalk-ci.scope kalk >/tmp/focus-kalk.log 2>&1 &
+    appenv="-E WAYLAND_DISPLAY=${wl:-wayland-0} -E QT_QPA_PLATFORM=wayland"
+    # shellcheck disable=SC2086
+    as_tablet systemd-run --user -q -u app-org.kde.kalk-ci $appenv -E QT_QUICK_BACKEND=software kalk >/tmp/focus-kalk.log 2>&1
     sleep 15
-    as_tablet systemd-run --user --scope -q -u app-org.kde.kwrite-ci.scope kwrite >/tmp/focus-kwrite.log 2>&1 &
+    # shellcheck disable=SC2086
+    as_tablet systemd-run --user -q -u app-org.kde.kwrite-ci $appenv kwrite >/tmp/focus-kwrite.log 2>&1
     sleep 15
     echo "focus_app_errors=$(tail -n 3 /tmp/focus-kalk.log /tmp/focus-kwrite.log 2>/dev/null | tr '\n' ' ' | cut -c1-400)"
     echo "focus_status=$(as_tablet /usr/libexec/sgo/sgo-focus status 2>&1 | tr '\n' ';')"
@@ -77,6 +82,7 @@ sleep 30
     echo "focus_delegated=$(cat "/sys/fs/cgroup/user.slice/user-$uid.slice/user@$uid.service/cgroup.controllers" 2>&1)"
     # The priority part on its own, without KWin: kwrite in front, kalk behind.
     kw=$(pgrep -u tablet -x kwrite | head -n1); ka=$(pgrep -u tablet -x kalk | head -n1)
+    echo "focus_cgroups=kwrite:$(cat "/proc/$kw/cgroup" 2>&1) kalk:$(cat "/proc/$ka/cgroup" 2>&1)"
     if [ -n "$kw" ]; then
         as_tablet /usr/libexec/sgo/sgo-focus apply "$kw${ka:+-$ka}"
         echo "focus_direct=$(as_tablet /usr/libexec/sgo/sgo-focus status 2>&1 | grep -E 'kwrite|kalk' | tr '\n' ';')"

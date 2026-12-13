@@ -11,7 +11,8 @@ Every GitHub build of the `main` branch (and a weekly build every Monday, which
 brings in Fedora's latest security fixes) produces, once **all its tests pass**:
 
 - `tabos-update-<version>.ociarchive`: the whole system (several GB);
-- `tabos-update-<version>.sigstore.json`: its signature.
+- `tabos-update-<version>.ociarchive.sha256`: its checksum.
+- `tabos-update-<version>.sigstore.json`: the signature of that checksum file (the tablet checks the signature, then that the update matches the checksum).
 
 The build signs the file with Sigstore using GitHub's identity for this
 repository's build workflow; no signing key is stored anywhere. Signing writes

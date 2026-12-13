@@ -18,19 +18,17 @@ case "$fs" in
 esac
 archive=$(unzip -Z1 "$zip" | grep '\.ociarchive$' | head -n1)
 sig=$(unzip -Z1 "$zip" | grep '\.sigstore\.json$' | head -n1)
-[ -n "$archive" ] && [ -n "$sig" ] || { echo "$zip is not a tabOS update download (no .ociarchive and .sigstore.json inside)"; exit 1; }
+sha=$(unzip -Z1 "$zip" | grep '\.ociarchive\.sha256$' | head -n1 || true)
+[ -n "$archive" ] && [ -n "$sig" ] && [ -n "$sha" ] || { echo "$zip is not a tabOS update download (needs .ociarchive, .ociarchive.sha256 and .sigstore.json inside)"; exit 1; }
 need=$(unzip -l "$zip" | awk -v f="$archive" '$4==f{print $1}')
 free=$(df -k "$vol" | awk 'NR==2{print $4*1024}')
 [ "$free" -gt "$need" ] || { echo "Not enough space on $vol: need $((need/1000000000 + 1)) GB"; exit 1; }
 echo "== Copying $archive ($((need/1000000)) MB) to $vol"
-unzip -o "$zip" "$archive" "$sig" -d "$vol"
-sha=$(unzip -Z1 "$zip" | grep '\.ociarchive\.sha256$' | head -n1 || true)
-if [ -n "$sha" ]; then
-    echo "== Checking the copy"
-    want=$(unzip -p "$zip" "$sha" | awk '{print $1}')
-    got=$(shasum -a 256 "$vol/$archive" | awk '{print $1}')
-    [ "$want" = "$got" ] || { echo "COPY DAMAGED: checksum mismatch. Copy again or use another stick."; exit 1; }
-    echo "copy OK"
-fi
+unzip -o "$zip" "$archive" "$sha" "$sig" -d "$vol"
+echo "== Checking the copy"
+want=$(unzip -p "$zip" "$sha" | awk '{print $1}')
+got=$(shasum -a 256 "$vol/$archive" | awk '{print $1}')
+[ "$want" = "$got" ] || { echo "COPY DAMAGED: checksum mismatch. Copy again or use another stick."; exit 1; }
+echo "copy OK"
 sync
 diskutil eject "$vol" >/dev/null && echo "== Done. Stick ejected: plug it into the tablet and open Update tabOS." || echo "== Done. Eject the stick before unplugging it."

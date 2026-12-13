@@ -69,12 +69,13 @@ mount_usb_media() {
     done < <(lsblk -nrpo NAME,FSTYPE,MOUNTPOINT 2>/dev/null | awk 'NF>=2')
 }
 
-# Prints the newest update file (by version) that has a signature next to it.
+# Prints the newest update file (by version) that has its checksum file and the
+# checksum file's signature next to it.
 find_update() {
     mount_usb_media
     find /run/media "$MNT_BASE" -maxdepth 3 -type f -name 'tabos-update-*.ociarchive' 2>/dev/null |
     while read -r f; do
-        [ -f "${f%.ociarchive}.sigstore.json" ] && printf '%s\t%s\n' "$(basename "$f" .ociarchive | sed 's/^tabos-update-//')" "$f"
+        [ -f "${f%.ociarchive}.sigstore.json" ] && [ -f "$f.sha256" ] && printf '%s\t%s\n' "$(basename "$f" .ociarchive | sed 's/^tabos-update-//')" "$f"
     done | sort -t$'\t' -k1,1V | tail -n1
 }
 
@@ -117,17 +118,28 @@ apply)
     step 1 "Copying the update file to the tablet"
     rm -rf "$WORK"; install -d -m 0700 "$WORK"
     cp "$file" "$WORK/update.ociarchive" && cp "$sig" "$WORK/update.sigstore.json" \
+        && cp "$file.sha256" "$WORK/update.sha256" \
         || fail "Could not copy the update file from the USB stick."
     sync
     cleanup_mounts
 
     step 2 "Checking the signature"
     [ -x "$COSIGN" ] || fail "The signature checker (cosign) is missing."
-    if ! "$COSIGN" verify-blob --bundle "$WORK/update.sigstore.json" \
+    # The build signs the small checksum file, not the 4 GB update itself:
+    # cosign reads a signed file into memory, and the tablet has 4 GB of RAM.
+    # 1) the checksum file must be signed by the tabOS build,
+    if ! timeout 600 "$COSIGN" verify-blob --bundle "$WORK/update.sigstore.json" \
             --certificate-identity-regexp "$IDENTITY" --certificate-oidc-issuer "$ISSUER" \
-            "$WORK/update.ociarchive"; then
-        fail "The update file's signature is not valid: it was not made by the tabOS build, or the file is damaged. Nothing was changed."
+            "$WORK/update.sha256"; then
+        fail "The update file's signature is not valid, or it could not be checked (the check needs Wi-Fi). Nothing was changed."
     fi
+    # 2) it must name exactly this file, 3) the file must match its checksum.
+    [ "$(wc -l < "$WORK/update.sha256")" -eq 1 ] || fail "The update's checksum file is not valid. Nothing was changed."
+    read -r want name < "$WORK/update.sha256"
+    [ "${name#\*}" = "$(basename "$file")" ] && [[ "$want" =~ ^[0-9a-f]{64}$ ]] \
+        || fail "The signature belongs to a different update file. Nothing was changed."
+    got=$(sha256sum "$WORK/update.ociarchive" | awk '{print $1}')
+    [ "$got" = "$want" ] || fail "The update file is damaged (checksum does not match). Copy it to the stick again. Nothing was changed."
     echo "signature: valid (tabOS build on GitHub)"
 
     step 3 "Installing the new version next to the current one"

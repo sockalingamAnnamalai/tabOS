@@ -9,6 +9,12 @@
 - CI installs to an empty disk, boots it, installs the build's own update file from a second disk, restarts and checks the updated system.
 - `tools/mac/copy-update.sh` copies an update download onto an ExFAT stick and checks the copy.
 
+**Fixes:**
+- Swipe up from the bottom edge (app switcher, home) works again. Fedora's Plasma Mobile 6.8.4 app switcher used QML that Fedora's Qt 6.12 refuses, so it never loaded; the build now fixes those three lines, and CI requires the switcher to load.
+- Focus mode now actually changes priorities (a pattern bug meant no app was ever recognised). Confirmed in CI: front app 1000, app behind 1.
+- The install and update apps no longer report "stopped unexpectedly" after a minute while still working.
+- The update check fits in 4 GB of memory (the build signs the update's checksum file).
+
 **Screen-lock PIN** (Tools → Screen lock PIN): optional. With a PIN the tablet locks at start-up, on wake and after 5 minutes unused. Changing or removing it needs the current PIN. Without one there's no lock screen, as before.
 
 **Other**

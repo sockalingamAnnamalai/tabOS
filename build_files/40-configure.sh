@@ -86,6 +86,16 @@ sys.exit(1 if missing else 0)
 EOPY
 log "home screen: all $(python3 -c 'import json;c=json.load(open("/usr/share/sgo/homescreen.json"));print(len(c["dock"])+len(c["page"]))') entries present"
 
+log "Tablet UX: app switcher (swipe up from the bottom edge)"
+# Fedora's Qt refuses typed parameters with defaults in plasma-mobile's app
+# switcher, so it never loads (see qml-default-params.py). Fix those lines.
+ts=/usr/share/kwin/effects/mobiletaskswitcher
+[ -d "$ts" ] || die "Plasma Mobile app switcher ($ts) is missing"
+python3 /tmp/sgo-build/qml-default-params.py "$ts" || die "could not fix the app switcher"
+if grep -rqE 'function [A-Za-z_]+\([^)]*[A-Za-z_]+ *: *[A-Za-z_.<>]+ *[,)][^{]*=' "$ts"; then
+    die "app switcher still has typed parameters with defaults"
+fi
+
 # Record "no" for Fedora's third-party repository question (needs admin; Phase 1 has none).
 if command -v fedora-third-party >/dev/null; then
     fedora-third-party disable >/dev/null 2>&1 && log "third-party repositories: disabled (no prompt)" || true

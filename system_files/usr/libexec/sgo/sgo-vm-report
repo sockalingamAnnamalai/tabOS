@@ -69,6 +69,7 @@ sleep 30
     echo "kwinrc_plugins=$(for f in "/home/tablet/.config/kwinrc" /home/tablet/.config/plasma-mobile/kwinrc /etc/xdg/kwinrc /usr/share/plasma-mobile/kwinrc; do [ -f "$f" ] && printf '%s{%s} ' "$f" "$(sed -n '/^\[Plugins\]/,/^\[/p' "$f" | grep -v '^\[' | grep -v '^#' | tr '\n' ' ')"; done)"
     echo "kwin_effects_available=$(as_tablet "$QDBUS" org.kde.KWin /Effects org.kde.kwin.Effects.listOfEffects 2>&1 | tr '\n' ' ')"
     echo "taskswitcher_files=$( { rpm -qal 2>/dev/null | grep -i 'taskswitcher'; find /usr/share/kwin /usr/lib64/qt6/plugins/kwin -iname '*taskswitcher*' 2>/dev/null; } | sort -u | tr '\n' ' ' | cut -c1-800)"
+    echo "taskswitcher_auto=$(as_tablet "$QDBUS" org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded mobiletaskswitcher 2>&1)"
     echo "taskswitcher_supported=$(as_tablet "$QDBUS" org.kde.KWin /Effects org.kde.kwin.Effects.isEffectSupported mobiletaskswitcher 2>&1)"
     echo "taskswitcher_load=$(as_tablet "$QDBUS" org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect mobiletaskswitcher 2>&1)"
     echo "taskswitcher_loaded_after=$(as_tablet "$QDBUS" org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded mobiletaskswitcher 2>&1)"

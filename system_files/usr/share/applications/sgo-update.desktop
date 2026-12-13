@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Update tabOS
+Comment=Install a tabOS update from a USB stick (keeps your apps and files)
+Exec=sgo-update
+Icon=system-software-update
+Terminal=false
+Categories=System;

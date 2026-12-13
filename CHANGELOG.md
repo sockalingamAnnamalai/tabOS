@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.0-dev (2026-12-13): updates from USB, screen-lock PIN
+
+**Update tabOS** (home screen): installs a signed update file from a USB stick, keeping apps and files; the previous version stays in the boot menu. See docs/UPDATES.md.
+- Builds of `main` export the system as `tabos-update-<version>.ociarchive` and sign it with Sigstore (GitHub's build identity, no stored key). The tablet copies the file, checks the signature came from this repository's build workflow, then runs `bootc switch`.
+- Weekly build every Monday, bringing in Fedora's latest fixes.
+- Builds only offer an image or update file when **every** test passes (the VM tests used to be allowed to fail).
+- CI installs to an empty disk, boots it, installs the build's own update file from a second disk, restarts and checks the updated system.
+- `tools/mac/copy-update.sh` copies an update download onto an ExFAT stick and checks the copy.
+
+**Screen-lock PIN** (Tools → Screen lock PIN): optional. With a PIN the tablet locks at start-up, on wake and after 5 minutes unused. Changing or removing it needs the current PIN. Without one there's no lock screen, as before.
+
+**Other**
+- Tablet diagnostics show the Secure Boot state, the bootc deployments, the update log and whether a PIN is set (never the PIN).
+- Disk encryption was considered and left out by the owner's choice (nothing sensitive on the tablet).
+
 ## 0.4.0-dev (2026-12-12): Phase 2 starts: install to the tablet, focus mode
 
 **Install to the tablet** (Phase 2; the Phase 1 "never touch the internal drive" rule is lifted for this, by the owner's decision)

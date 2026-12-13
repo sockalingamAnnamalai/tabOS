@@ -1,0 +1,9 @@
+[Unit]
+Description=tabOS update from USB (%i)
+# Only from the "Update tabOS" app: %i is "find" or "apply".
+RefuseManualStop=yes
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/sgo/sgo-update-root %i
+TimeoutStartSec=infinity

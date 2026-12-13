@@ -61,9 +61,18 @@ chk "installer service is not enabled at boot" bash -c '! ls /etc/systemd/system
 chk "tablet account defined for installed systems" grep -q '^u tablet 1000' /usr/lib/sysusers.d/sgo-tablet.conf
 chk "bootc can copy and install the running system" bash -c 'bootc image copy-to-storage --help >/dev/null && bootc install to-disk --help | grep -q -- --source-imgref'
 chk "focus mode KWin script installed and on" bash -c 'test -f /usr/share/kwin/scripts/sgo-focus/contents/code/main.js && grep -qx "sgo-focusEnabled=true" /etc/xdg/kwinrc'
+chk "user session may set disk and processor priorities (focus mode)" grep -q "^Delegate=.*io" /usr/lib/systemd/system/user@.service.d/50-sgo-focus.conf
 chk "no SSH server enabled" bash -c '! systemctl is-enabled sshd.service 2>/dev/null | grep -qx enabled'
 chk "Waydroid's own launcher hidden" grep -qx 'NoDisplay=true' /usr/share/applications/Waydroid.desktop
-chk "lock screen off by default (no password in Phase 1)" grep -qx 'LockOnResume=false' /etc/xdg/kscreenlockerrc
+chk "lock screen off until a PIN is set" grep -qx 'LockOnResume=false' /etc/xdg/kscreenlockerrc
+chk "PIN app and helper present" bash -c 'test -x /usr/bin/sgo-pin && test -x /usr/libexec/sgo/sgo-pin-root && test -x /usr/libexec/sgo/sgo-lock-on-start'
+chk "PIN check tool present (unix_chkpwd)" test -x /usr/sbin/unix_chkpwd
+chk "pkexec present (PIN app)" bash -c 'command -v pkexec >/dev/null'
+chk "update app and helper present" bash -c 'test -x /usr/bin/sgo-update && test -x /usr/libexec/sgo/sgo-update-root'
+chk "signature checker (cosign) works" bash -c '/usr/libexec/sgo/cosign version >/dev/null 2>&1'
+chk "updates accepted only from this repository's build" grep -qF 'github\.com/sockalingamAnnamalai/tabOS/\.github/workflows/build\.yml@refs/' /usr/libexec/sgo/sgo-update-root
+chk "bootc can switch to an update file" bash -c 'bootc switch --help | grep -q -- --transport'
+chk "automatic bootc updates masked" bash -c '[ "$(systemctl is-enabled bootc-fetch-apply-updates.timer 2>&1)" = masked ] || ! systemctl cat bootc-fetch-apply-updates.timer >/dev/null 2>&1'
 chk "ambient screen installed" test -f /usr/share/plasma/plasmoids/org.sgo.ambient/contents/ui/main.qml
 chk "ambient launcher executable" test -x /usr/bin/sgo-ambient
 chk "tablet font and icons installed" bash -c 'rpm -q rsms-inter-fonts papirus-icon-theme >/dev/null'

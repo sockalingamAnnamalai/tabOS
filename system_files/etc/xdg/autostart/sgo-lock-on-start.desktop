@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Lock the tablet at start when a PIN is set
+Exec=/usr/libexec/sgo/sgo-lock-on-start
+NoDisplay=true
+X-KDE-autostart-phase=1

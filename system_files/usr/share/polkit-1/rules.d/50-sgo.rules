@@ -14,4 +14,19 @@ polkit.addRule(function (action, subject) {
     if (/^sgo-install@[a-z0-9]+\.service$/.test(action.lookup("unit")) && action.lookup("verb") === "start") {
         return polkit.Result.YES;
     }
+    // Update from USB ("Update tabOS" app): searches USB drives, then installs
+    // a signed update file. The service refuses unsigned or foreign files.
+    if (/^sgo-update@(find|apply)\.service$/.test(action.lookup("unit")) && action.lookup("verb") === "start") {
+        return polkit.Result.YES;
+    }
+});
+
+// "Screen lock PIN" app: its helper sets or removes the PIN of the person at the
+// tablet and itself asks for the current PIN when one is set.
+polkit.addRule(function (action, subject) {
+    if (action.id !== "org.freedesktop.policykit.exec") return;
+    if (!subject.local || !subject.active) return;
+    if (action.lookup("program") === "/usr/libexec/sgo/sgo-pin-root") {
+        return polkit.Result.YES;
+    }
 });

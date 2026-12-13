@@ -1,0 +1,82 @@
+#!/usr/bin/bash
+# "Update tabOS": installs a signed tabOS update file from a USB stick.
+# Keeps apps and files; the running version stays in the boot menu.
+# Runs as the logged-in user; the work is done by sgo-update@find/apply.service.
+set -uo pipefail
+TITLE="Update tabOS"
+RUN_DIR=/run/sgo
+dlg() { kdialog --title "$TITLE" "$@"; }
+QDBUS=$(command -v qdbus6 || command -v qdbus-qt6 || command -v qdbus || echo true)
+PROG=""
+progress_open() { PROG=$(dlg --progressbar "$1" 4 2>/dev/null) || PROG=""; }
+progress_set() {
+    [ -n "$PROG" ] || return 0
+    # shellcheck disable=SC2086
+    $QDBUS $PROG Set "" value "$1" >/dev/null 2>&1
+    # shellcheck disable=SC2086
+    $QDBUS $PROG setLabelText "$2" >/dev/null 2>&1
+}
+progress_close() { [ -n "$PROG" ] && { # shellcheck disable=SC2086
+    $QDBUS $PROG close >/dev/null 2>&1; }; PROG=""; }
+trap progress_close EXIT
+
+if systemctl list-units --state=activating,active --no-legend 'sgo-update@*' 'sgo-install@*' 2>/dev/null | grep -q .; then
+    dlg --sorry "An update or installation is already running."
+    exit 1
+fi
+
+# 1. Look for an update file on plugged-in USB drives.
+if ! systemctl start sgo-update@find.service; then
+    dlg --error "Could not search for an update file. Nothing was changed."
+    exit 1
+fi
+if [ ! -f "$RUN_DIR/update.found" ] || grep -qx NONE "$RUN_DIR/update.found"; then
+    dlg --sorry "No update file was found.\n\nCopy both files from the tabOS update download onto a USB stick:\n   tabos-update-<version>.ociarchive\n   tabos-update-<version>.sigstore.json\nthen plug the stick into the tablet and open Update tabOS again.\n\nNothing was changed."
+    exit 0
+fi
+ver=$(sed -n 's/^VERSION=//p' "$RUN_DIR/update.found")
+cur=$(sed -n 's/^CURRENT=//p' "$RUN_DIR/update.found")
+size=$(sed -n 's/^SIZE=//p' "$RUN_DIR/update.found")
+gb=$(awk -v b="$size" 'BEGIN{printf "%.1f", b/1e9}')
+note=""
+[ "$ver" = "$cur" ] && note="\n\nThis is the version that is already running."
+dlg --yesno "Update tabOS?\n\n   Running now:  $cur\n   Update file:  $ver ($gb GB)$note\n\nYour apps and files are kept. The update is checked (it must be signed by the tabOS build) and installed next to the current version. It takes effect when you restart; the current version stays in the boot menu if you need to go back.\n\nIt takes 10-30 minutes. Keep the tablet plugged in and the USB stick in until it says it's finished." \
+    --yes-label "Update" --no-label "Cancel" || exit 0
+
+before=$(stat -c %Y "$RUN_DIR/update.status" 2>/dev/null || echo 0)
+if ! systemctl start --no-block sgo-update@apply.service; then
+    dlg --error "The update could not be started. Nothing was changed."
+    exit 1
+fi
+progress_open "Starting…"
+start=$(date +%s); last=""
+for _ in $(seq 1 10800); do   # up to 3 hours
+    s=""
+    if [ "$(stat -c %Y "$RUN_DIR/update.status" 2>/dev/null || echo 0)" -gt "$before" ]; then
+        s=$(cat "$RUN_DIR/update.status" 2>/dev/null || true)
+    fi
+    mins=$(( ($(date +%s) - start) / 60 ))
+    case "$s" in
+        STEP*) n=${s#STEP }; n=${n%%/*}
+               progress_set "$((n - 1))" "Step ${s#STEP }\n\n$mins min so far." ;;
+        DONE*) progress_close
+               if dlg --yesno "tabOS ${s#DONE } is installed and starts at the next restart.\n\nYou can remove the USB stick now. If anything is wrong after restarting, pick the previous version in the boot menu." \
+                      --yes-label "Restart now" --no-label "Later"; then
+                   systemctl reboot
+               fi
+               exit 0 ;;
+        FAILED*) progress_close
+                 dlg --error "The update was not installed:\n\n${s#FAILED }\n\nThe details are in /var/log/sgo-update.log."
+                 exit 1 ;;
+    esac
+    if [ "$s" = "$last" ] && ! systemctl is-active --quiet sgo-update@apply.service && [ "$mins" -ge 1 ]; then
+        sleep 3
+        [ "$(stat -c %Y "$RUN_DIR/update.status" 2>/dev/null || echo 0)" -gt "$before" ] &&
+            case "$(cat "$RUN_DIR/update.status" 2>/dev/null)" in DONE*|FAILED*) continue ;; esac
+        progress_close
+        dlg --error "The update stopped unexpectedly. The details are in /var/log/sgo-update.log."
+        exit 1
+    fi
+    last=$s
+    sleep 1
+done

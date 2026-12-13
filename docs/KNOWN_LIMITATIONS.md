@@ -61,6 +61,11 @@ Anyone with the stick can read its contents.
 - The installer has only been tested in a virtual machine. The first install on a real Surface Go is untested; keep the USB stick as the way back.
 - Installing erases the tablet's own storage. FydeOS can only come back through FydeOS's own installer.
 - Android apps and files on the USB stick are not copied to the installed system.
-- Updates are still manual (flash a new stick and reinstall, which erases the tablet's data again). Updating in place is a later Phase 2 step.
+- Updates come from a signed update file on a USB stick (**Update tabOS**, docs/UPDATES.md); there is no automatic update. Security fixes only reach the tablet when you install an update: about once a month is a good habit.
+- Checking an update's signature needs an internet connection.
+- No automatic rollback: if an update misbehaves, pick the previous version in the boot menu yourself.
+- No disk encryption (the owner keeps nothing sensitive on the tablet). Anyone with the tablet in hand can read its storage by starting another system. Adding encryption later means reinstalling.
+- Screen-lock PIN (Tools → Screen lock PIN) is optional and off until set. A forgotten PIN means reinstalling. The lock screen keypad on the Surface Go is untested.
+- Secure Boot: the surface kernel needs Secure Boot off. Tablet diagnostics now show its state.
 - Focus mode lowers background apps' processor and disk priority; it does not freeze them, so they keep their memory. Android's container runs as a system service and is not affected. Disk priority only applies where the disk uses the BFQ scheduler (USB drives); on internal storage only the processor priority is guaranteed.
 - Focus mode relies on apps being started as their own systemd units (Plasma does this for apps opened from the home screen). An app started from a terminal shares the terminal's priority.

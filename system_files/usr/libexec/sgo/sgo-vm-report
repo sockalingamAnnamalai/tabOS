@@ -42,6 +42,9 @@ sleep 25
   echo "install_candidates=$(/usr/libexec/sgo/sgo-install-disks | cut -f1,2 | tr '\t\n' ': ')"
   echo "installed_marker=$(tr '\n' ' ' < /var/lib/sgo/installed-from-usb 2>/dev/null)"
   echo "tablet_user=$(id tablet 2>&1)"
+  echo "booted_image=$(bootc status --format=json 2>/dev/null | python3 -c 'import json,sys; b=json.load(sys.stdin)["status"]["booted"]["image"]["image"]; print(b.get("transport"), b.get("image"))' 2>&1)"
+  echo "staged_image=$(bootc status --format=json 2>/dev/null | python3 -c 'import json,sys; s=json.load(sys.stdin)["status"].get("staged"); print(s["image"]["image"].get("transport"), s["image"]["image"].get("image")) if s else print("none")' 2>&1)"
+  echo "sgo_version=$(sed -n 's/^SGO_VERSION=//p' /usr/share/sgo/version)"
   echo "blame=$(systemd-analyze blame 2>/dev/null | head -n 8 | awk '{print $2"="$1}' | tr '\n' ' ')"
   echo "SGO-REPORT-END"
 } > "$out" 2>&1
@@ -69,7 +72,9 @@ sleep 30
     echo "focus_status=$(as_tablet /usr/libexec/sgo/sgo-focus status 2>&1 | tr '\n' ';')"
     # What KWin's focus script did (it logs each app that comes to the front).
     echo "focus_kwin_log=$(journalctl -b --no-pager -o cat _COMM=kwin_wayland 2>/dev/null | grep -i 'sgo-focus' | tail -n 5 | tr '\n' ';' | cut -c1-500)"
-    echo "focus_units_log=$(journalctl -b --no-pager -o cat --user-unit 'sgo-focus@*' 2>/dev/null | tail -n 5 | tr '\n' ';' | cut -c1-400)"
+    echo "focus_units_log=$(journalctl -b --no-pager -o cat _UID="$uid" 2>/dev/null | grep 'sgo-focus@' | tail -n 4 | tr '\n' ';' | cut -c1-400)"
+    echo "focus_errors=$(journalctl -b --no-pager -o cat -t sgo-focus 2>/dev/null | tail -n 4 | tr '\n' ';' | cut -c1-500)"
+    echo "focus_delegated=$(cat "/sys/fs/cgroup/user.slice/user-$uid.slice/user@$uid.service/cgroup.controllers" 2>&1)"
     # The priority part on its own, without KWin: kwrite in front, kalk behind.
     kw=$(pgrep -u tablet -x kwrite | head -n1); ka=$(pgrep -u tablet -x kalk | head -n1)
     if [ -n "$kw" ]; then
@@ -80,6 +85,31 @@ sleep 30
     fi
     echo "SGO-FOCUS-END"
 } >> "$out" 2>&1
+
+# CI only: screen-lock PIN helper (called directly as root; the app reaches it
+# through pkexec). Set a PIN, refuse a change with a wrong PIN, remove it with
+# the right one. The test PIN is not a secret: it exists only in this VM.
+{
+    pin() { SGO_PIN_UID="$uid" /usr/libexec/sgo/sgo-pin-root "$@" 2>&1; }
+    a=$(pin status)
+    b=$(printf '\n4826\n' | pin set)
+    c=$(pin status)
+    d=$(printf '1111\n5555\n' | pin set)
+    e=$(printf '4826\n' | pin remove)
+    f=$(pin status)
+    echo "pin_test=before:$a set:$b after:$c wrong_pin_change:$d remove:$e final:$f"
+} >> "$out" 2>&1
+
+# CI only: update from USB. CI attaches a disk holding a signed update file and
+# an update port; install it, then restart into it (the second report shows it).
+if [ -e /dev/virtio-ports/org.sgo.update ] && [ ! -f /var/lib/sgo/ci-update-started ]; then
+    touch /var/lib/sgo/ci-update-started
+    { SGO_UPDATE_CI=1 /usr/libexec/sgo/sgo-update-root find; cat /run/sgo/update.found
+      SGO_UPDATE_CI=1 /usr/libexec/sgo/sgo-update-root apply; rc=$?
+      bootc status 2>&1 | head -n 20
+      echo "SGO-UPDATE-END rc=$rc"; } > /dev/virtio-ports/org.sgo.update 2>&1
+    grep -q '^DONE' /run/sgo/update.status && systemctl reboot
+fi
 
 # CI only: installer test. CI attaches an empty disk as the "internal storage"
 # and a second report port; install to it (the next CI boot starts from it).

@@ -1,0 +1,44 @@
+#!/usr/bin/bash
+# Sets or removes the screen-lock PIN of the person at the tablet.
+# Runs as root through pkexec, started only from the "Screen lock PIN" app.
+#   sgo-pin-root set      stdin: current PIN (empty if none), new PIN
+#   sgo-pin-root remove   stdin: current PIN
+#   sgo-pin-root status   prints "set" or "none"
+# The PIN is the account password (the lock screen asks for it). When a PIN is
+# already set, it must be given to change or remove it. PINs are never logged.
+set -uo pipefail
+mode=${1:?usage: sgo-pin-root set|remove|status}
+uid=${PKEXEC_UID:-${SGO_PIN_UID:-}}
+[ "$(id -u)" = 0 ] || { echo "must run as root" >&2; exit 1; }
+[ -n "$uid" ] || { echo "unknown user" >&2; exit 1; }
+user=$(getent passwd "$uid" | cut -d: -f1)
+# Only the tablet's own account (normal users, not system accounts).
+[ -n "$user" ] && [ "$uid" -ge 1000 ] && [ "$uid" -lt 60000 ] || { echo "not allowed for this account" >&2; exit 1; }
+
+has_pin() { # a usable password hash means a PIN is set
+    local h; h=$(getent shadow "$user" | cut -d: -f2)
+    [ -n "$h" ] && [[ "$h" != '!'* ]] && [[ "$h" != '*'* ]]
+}
+check_pin() { # PIN on $1; checked the same way the lock screen does
+    printf '%s\0' "$1" | runuser -u "$user" -- /usr/sbin/unix_chkpwd "$user" nonull >/dev/null 2>&1
+}
+
+case "$mode" in
+status) has_pin && echo set || echo none; exit 0 ;;
+set|remove) ;;
+*) echo "usage: sgo-pin-root set|remove|status" >&2; exit 64 ;;
+esac
+
+IFS= read -r old || old=""
+if has_pin && ! check_pin "$old"; then
+    sleep 2; echo "WRONG_PIN"; exit 2
+fi
+if [ "$mode" = set ]; then
+    IFS= read -r new || new=""
+    [[ "$new" =~ ^[0-9]{4,12}$ ]] || { echo "BAD_PIN"; exit 3; }
+    printf '%s:%s\n' "$user" "$new" | chpasswd || { echo "FAILED"; exit 1; }
+    echo "OK"
+else
+    usermod -p '!' "$user" || { echo "FAILED"; exit 1; }
+    echo "OK"
+fi

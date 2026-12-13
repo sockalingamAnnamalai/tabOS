@@ -6,7 +6,7 @@ version="${1:?}" flavor="${2:?}" gitsha="${3:-unknown}"
 log "Checking our scripts parse"
 for f in /usr/libexec/sgo/sgo-android-guard /usr/libexec/sgo/sgo-android-setup /usr/libexec/sgo/sgo-grow-usb \
          /usr/libexec/sgo/sgo-vm-report /usr/libexec/sgo/sgo-first-login /usr/libexec/sgo/sgo-android-apps /usr/libexec/sgo/sgo-diagnostics-root \
-         /usr/libexec/sgo/sgo-install-root /usr/libexec/sgo/sgo-install-disks /usr/libexec/sgo/sgo-focus /usr/bin/sgo-install /usr/bin/sgo-focus-mode /usr/bin/sgo-android /usr/bin/sgo-diagnostics; do
+         /usr/libexec/sgo/sgo-install-root /usr/libexec/sgo/sgo-install-disks /usr/libexec/sgo/sgo-focus /usr/libexec/sgo/sgo-update-root /usr/libexec/sgo/sgo-pin-root /usr/libexec/sgo/sgo-lock-on-start /usr/bin/sgo-update /usr/bin/sgo-pin /usr/bin/sgo-install /usr/bin/sgo-focus-mode /usr/bin/sgo-android /usr/bin/sgo-diagnostics; do
     bash -n "$f" || die "syntax error in $f"
 done
 python3 -m py_compile /usr/libexec/sgo/sgo-android-selftest || die "syntax error in selftest"
@@ -31,8 +31,9 @@ for u in firewalld.service NetworkManager-wait-online.service avahi-daemon.servi
          ModemManager.service cups-browsed.service; do
     if systemctl cat "$u" >/dev/null 2>&1; then systemctl disable "$u" 2>/dev/null || true; log "disabled $u"; fi
 done
-# Phase 1: no automatic OS updates (they would reboot unexpectedly and target a
-# local image), and no firmware updates (UEFI capsules could touch internal storage).
+# No automatic OS updates: updates come only from signed files through the
+# "Update tabOS" app (bootc's timer would reboot unexpectedly). No firmware
+# updates either (UEFI capsules could touch internal storage).
 for u in bootc-fetch-apply-updates.timer bootc-fetch-apply-updates.service rpm-ostreed-automatic.timer \
          fwupd.service fwupd-refresh.timer fwupd-refresh.service; do
     systemctl mask "$u" >/dev/null 2>&1 && log "masked $u"

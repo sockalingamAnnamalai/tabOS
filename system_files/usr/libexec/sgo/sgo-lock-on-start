@@ -1,0 +1,6 @@
+#!/usr/bin/bash
+# At login: if a screen-lock PIN is set (Screen lock PIN app), lock right away.
+# The tablet logs in automatically, so this is what makes the PIN count at start-up.
+state="${XDG_CONFIG_HOME:-$HOME/.config}/sgo"
+[ -f "$state/pin-lock" ] || exit 0
+loginctl lock-session "${XDG_SESSION_ID:-}" 2>/dev/null || loginctl lock-session

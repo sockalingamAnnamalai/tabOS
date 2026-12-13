@@ -3,6 +3,10 @@ name: build-usb-image
 
 on:
   workflow_dispatch:
+  # Weekly build (Monday 04:00 UTC): brings in Fedora's latest fixes. The
+  # tablet only changes when you install the update file with "Update tabOS".
+  schedule:
+    - cron: "0 4 * * 1"
   push:
     branches: [main]
     tags: ["v*"]
@@ -57,20 +61,26 @@ jobs:
     name: Build image (${{ matrix.flavor }} kernel)
     needs: checks
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
         flavor: [surface, stock]
+    permissions:
+      contents: read
+      id-token: write   # signs the update file (Sigstore, no stored key)
     env:
       IMAGE: localhost/sgo-tablet:${{ matrix.flavor }}
+      # Update files are signed only for builds of this repository's main branch
+      # or v* tags; the tablet accepts nothing else.
+      SIGN_UPDATE: ${{ matrix.flavor == 'surface' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Version
         id: ver
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME#v}"; else v="0.4.0-dev.${GITHUB_RUN_NUMBER}"; fi
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME#v}"; else v="0.5.0-dev.${GITHUB_RUN_NUMBER}"; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "name=sgo-tablet-${v}-${{ matrix.flavor }}" >> "$GITHUB_OUTPUT"
 
@@ -127,8 +137,10 @@ jobs:
           grep -qi 'BOOTX64' efi-boot.txt || { echo "missing EFI/BOOT/BOOTX64.EFI"; exit 1; }
           sudo mv "$raw" "${{ steps.ver.outputs.name }}.img"
 
+      # Every test below must pass, or the build stops and nothing is offered
+      # for flashing or updating (logs are still uploaded).
       - name: Boot test in a virtual machine (UEFI)
-        continue-on-error: true
+        id: boottest
         run: |
           set -uo pipefail
           sudo chmod 666 /dev/kvm || true
@@ -165,9 +177,30 @@ jobs:
           grep -qE '^focus_status=.*kwrite[^;]* cpu=1000' vm-report.txt || echo "::warning::focus mode did not prioritise the app in front"
           grep -qE '^focus_direct=.*kwrite[^;]* cpu=1000' vm-report.txt || echo "::warning::focus priority helper did not work when called directly"
 
-      - name: Installer test in a virtual machine (install to an empty disk, then boot it)
+      - name: Install cosign (signs the update file)
+        if: env.SIGN_UPDATE == 'true'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+
+      - name: Update file (export and sign)
+        if: env.SIGN_UPDATE == 'true'
+        run: |
+          set -euo pipefail
+          u="tabos-update-${{ steps.ver.outputs.version }}"
+          sudo skopeo copy --dest-compress "containers-storage:$IMAGE" "oci-archive:$u.ociarchive"
+          sudo chown "$(id -u):$(id -g)" "$u.ociarchive"
+          ls -l "$u.ociarchive"
+          cosign sign-blob --yes --bundle "$u.sigstore.json" "$u.ociarchive"
+          # Check it the way the tablet does.
+          cosign verify-blob --bundle "$u.sigstore.json" \
+            --certificate-identity-regexp '^https://github\.com/sockalingamAnnamalai/tabOS/\.github/workflows/build\.yml@refs/(heads/main|tags/v[0-9][0-9.a-z-]*)$' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$u.ociarchive"
+          sha256sum "$u.ociarchive" > "$u.ociarchive.sha256"
+
+      - name: Installer test in a virtual machine (install to an empty disk, boot it, update it)
+        id: installtest
         if: matrix.flavor == 'surface'
-        continue-on-error: true
         run: |
           set -uo pipefail
           img="${{ steps.ver.outputs.name }}.img"
@@ -203,17 +236,36 @@ jobs:
           grep -q 'SGO-INSTALL-END rc=0' vm-install.txt || { echo "::error::the installer failed in the VM"; rm -f internal.qcow2; exit 1; }
           # 2. Boot the installed disk on its own (no USB image attached), on a
           #    portrait screen (800x1200) to check the home screen and dock in portrait.
-          sudo timeout 900 bash -c "$(declare -f vm); VGA_RES=xres=800,yres=1200 vm \
-            -drive file=internal.qcow2,format=qcow2,if=virtio \
+          #    With a signed update file, also attach it on a second disk: the
+          #    installed system updates itself from it and restarts into it.
+          u="tabos-update-${{ steps.ver.outputs.version }}"
+          upd_args=""
+          : > vm-update.txt
+          if [ -f "$u.ociarchive" ]; then
+            mkdir -p upd && ln "$u.ociarchive" "$u.sigstore.json" upd/
+            mkfs.ext4 -q -F -L TABOSUPDATE -d upd update-disk.img "$(( $(stat -c %s "$u.ociarchive") / 1048576 + 600 ))M"
+            rm -rf upd
+            upd_args="-drive file=update-disk.img,format=raw,if=virtio,readonly=on -chardev file,id=upd,path=vm-update.txt -device virtserialport,chardev=upd,name=org.sgo.update"
+          fi
+          sudo timeout 3600 bash -c "$(declare -f vm); VGA_RES=xres=800,yres=1200 vm \
+            -drive file=internal.qcow2,format=qcow2,if=virtio $upd_args \
             -monitor unix:qmon2.sock,server=on,wait=off \
             -chardev file,id=rep,path=vm-report-installed.txt -device virtserialport,chardev=rep,name=org.sgo.report \
             -serial file:vm-serial-installed.log" &
           qpid=$!
           for i in $(seq 1 85); do grep -q SGO-REPORT-END vm-report-installed.txt 2>/dev/null && break; sleep 10; done
           sudo python3 tests/vm/screendump.py qmon2.sock vm-screen-installed.png || echo "screenshot failed"
+          if [ -n "$upd_args" ]; then
+            for i in $(seq 1 240); do grep -q SGO-UPDATE-END vm-update.txt 2>/dev/null && break; sleep 10; done
+            # After the update the system restarts and reports again.
+            if grep -q 'SGO-UPDATE-END rc=0' vm-update.txt; then
+              for i in $(seq 1 90); do [ "$(grep -c SGO-REPORT-END vm-report-installed.txt)" -ge 2 ] && break; sleep 10; done
+            fi
+          fi
           sudo pkill -f "[f]ile=internal.qcow2" || true; wait "$qpid" 2>/dev/null || true
-          rm -f internal.qcow2
+          rm -f internal.qcow2 update-disk.img
           echo "---- installed system report ----"; cat vm-report-installed.txt
+          echo "---- update log ----"; cat vm-update.txt
           r=vm-report-installed.txt
           grep -q SGO-REPORT-END $r || { echo "::error::the installed system did not finish booting"; exit 1; }
           grep -q '^root_disk=ROOT=vda ' $r || { echo "::error::installed system is not running from the installed disk"; exit 1; }
@@ -223,7 +275,18 @@ jobs:
           grep -q '^tablet_user=uid=1000(tablet)' $r || { echo "::error::tablet user missing on the installed system"; exit 1; }
           grep -q 'firewall=active' $r || { echo "::error::firewall not active on the installed system"; exit 1; }
           grep -q 'guard=PROTECTED' $r || { echo "::error::Android guard not protected on the installed system"; exit 1; }
+          grep -q '^pin_test=before:none set:OK after:set wrong_pin_change:WRONG_PIN remove:OK final:none' $r || { echo "::error::screen-lock PIN helper test failed"; exit 1; }
           echo "INSTALLER TEST PASSED"
+          if [ -n "$upd_args" ]; then
+            grep -q 'SGO-UPDATE-END rc=0' vm-update.txt || { echo "::error::the update from a USB file failed"; exit 1; }
+            grep -q '^signature: valid' vm-update.txt || { echo "::error::update signature was not checked"; exit 1; }
+            awk '/SGO-REPORT-BEGIN/{n++} n==2' $r > vm-report-updated.txt
+            grep -q SGO-REPORT-END vm-report-updated.txt || { echo "::error::the system did not start again after the update"; exit 1; }
+            grep -q '^booted_image=oci-archive ' vm-report-updated.txt || { echo "::error::the system did not start the updated version"; exit 1; }
+            grep -q 'plasma_running=yes' vm-report-updated.txt || { echo "::error::Plasma not running after the update"; exit 1; }
+            grep -q 'firewall=active' vm-report-updated.txt || { echo "::error::firewall not active after the update"; exit 1; }
+            echo "UPDATE TEST PASSED"
+          fi
 
       - name: Compress, checksum, manifest
         run: |
@@ -277,6 +340,18 @@ jobs:
             ${{ steps.ver.outputs.name }}.img.bmap
             ${{ steps.ver.outputs.name }}.manifest.json
 
+      - name: Upload update file
+        if: env.SIGN_UPDATE == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tabos-update-${{ steps.ver.outputs.version }}
+          compression-level: 0
+          retention-days: 90
+          path: |
+            tabos-update-${{ steps.ver.outputs.version }}.ociarchive
+            tabos-update-${{ steps.ver.outputs.version }}.sigstore.json
+            tabos-update-${{ steps.ver.outputs.version }}.ociarchive.sha256
+
       - name: Upload logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -293,6 +368,8 @@ jobs:
             vm-report-install-run.txt
             vm-report-installed.txt
             vm-serial-installed.log
+            vm-update.txt
+            vm-report-updated.txt
             vm-screen-installed.png
             vm-screen.png
             packages.txt

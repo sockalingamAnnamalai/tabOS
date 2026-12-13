@@ -36,8 +36,10 @@
       "org.kde.filelight.desktop",
       "org.kde.ark.desktop",
       "systemsettings.desktop",
-      "sgo-focus-mode.desktop"
+      "sgo-focus-mode.desktop",
+      "sgo-pin.desktop"
     ]},
-    {"row": 1, "column": 4, "app": "sgo-install.desktop"}
+    {"row": 1, "column": 4, "app": "sgo-install.desktop"},
+    {"row": 1, "column": 5, "app": "sgo-update.desktop"}
   ]
 }

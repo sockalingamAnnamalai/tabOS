@@ -17,9 +17,13 @@ KEEP_RE='elisa|konsole|waydroid|vlc|sgo-'
 unit_of() { # app unit (app-*.service / app-*.scope) that a process belongs to
     sed -n 's|^0::.*/\(app-[^/]*\.\(scope\|service\)\)$|\1|p' "/proc/$1/cgroup" 2>/dev/null | head -n1
 }
-set_prio() { # unit, property list
-    # shellcheck disable=SC2086
-    systemctl --user set-property --runtime "$1" $2 >/dev/null 2>&1
+set_prio() { # unit, property list. One property at a time: if one is refused
+    # (e.g. no disk controller), the others still apply. Failures go to the journal.
+    local unit=$1 prop err
+    for prop in $2; do
+        err=$(systemctl --user set-property --runtime "$unit" "$prop" 2>&1) ||
+            logger -t sgo-focus "could not set $prop on $unit: $err"
+    done
 }
 app_units() {
     systemctl --user list-units --no-legend --plain 'app-*' 2>/dev/null | awk '{print $1}' | grep -E '\.(scope|service)$'

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Screen lock PIN
+Comment=Set, change or remove the PIN that locks the tablet
+Exec=sgo-pin
+Icon=system-lock-screen
+Terminal=false
+Categories=System;

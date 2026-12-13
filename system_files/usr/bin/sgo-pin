@@ -1,0 +1,62 @@
+#!/usr/bin/bash
+# "Screen lock PIN": set, change or remove the PIN that locks the tablet.
+# With a PIN the tablet locks when it starts, wakes, or sits unused for 5
+# minutes. Without one there is no lock screen.
+set -uo pipefail
+TITLE="Screen lock PIN"
+dlg() { kdialog --title "$TITLE" "$@"; }
+KW=$(command -v kwriteconfig6 || echo kwriteconfig6)
+state="${XDG_CONFIG_HOME:-$HOME/.config}/sgo"
+mkdir -p "$state"
+root() { pkexec /usr/libexec/sgo/sgo-pin-root "$@"; }
+
+lock_settings() { # on|off
+    local v=false; [ "$1" = on ] && v=true
+    $KW --notify --file kscreenlockerrc --group Daemon --key Autolock "$v"
+    $KW --notify --file kscreenlockerrc --group Daemon --key LockOnResume "$v"
+    $KW --notify --file kscreenlockerrc --group Daemon --key Timeout 5
+    if [ "$1" = on ]; then touch "$state/pin-lock"; else rm -f "$state/pin-lock"; fi
+}
+ask_new() {
+    local a b
+    a=$(dlg --password "Choose a PIN: 4 to 12 digits.\n\nYou'll type it on the lock screen. If you forget it, the tablet has to be reinstalled.") || return 1
+    if ! [[ "$a" =~ ^[0-9]{4,12}$ ]]; then dlg --sorry "A PIN is 4 to 12 digits (numbers only)."; return 1; fi
+    b=$(dlg --password "Type the same PIN again.") || return 1
+    [ "$a" = "$b" ] || { dlg --sorry "The two PINs were different. Nothing was changed."; return 1; }
+    NEW=$a
+}
+result() { # output of sgo-pin-root
+    case "$1" in
+        OK) return 0 ;;
+        WRONG_PIN) dlg --sorry "That's not the current PIN. Nothing was changed." ;;
+        BAD_PIN) dlg --sorry "A PIN is 4 to 12 digits (numbers only)." ;;
+        *) dlg --error "The PIN could not be changed. Nothing was changed." ;;
+    esac
+    return 1
+}
+
+if [ "$(root status 2>/dev/null)" = set ]; then
+    choice=$(dlg --menu "A PIN is set. The tablet locks when it starts, wakes, or sits unused for 5 minutes." \
+        change "Change the PIN" remove "Remove the PIN (no lock screen)") || exit 0
+    cur=$(dlg --password "Type your current PIN.") || exit 0
+    if [ "$choice" = change ]; then
+        ask_new || exit 0
+        out=$(printf '%s\n%s\n' "$cur" "$NEW" | root set 2>/dev/null)
+        result "$out" || exit 1
+        lock_settings on
+        dlg --msgbox "PIN changed."
+    else
+        out=$(printf '%s\n' "$cur" | root remove 2>/dev/null)
+        result "$out" || exit 1
+        lock_settings off
+        dlg --msgbox "PIN removed. The tablet no longer locks."
+    fi
+else
+    dlg --yesno "No PIN is set, so anyone who picks up the tablet can use it.\n\nSet a PIN? The tablet will then lock when it starts, wakes, or sits unused for 5 minutes." \
+        --yes-label "Set a PIN" --no-label "Cancel" || exit 0
+    ask_new || exit 0
+    out=$(printf '\n%s\n' "$NEW" | root set 2>/dev/null)
+    result "$out" || exit 1
+    lock_settings on
+    dlg --msgbox "PIN set. The tablet now locks when it starts, wakes, or sits unused for 5 minutes."
+fi

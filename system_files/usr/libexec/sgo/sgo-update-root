@@ -1,0 +1,143 @@
+#!/usr/bin/bash
+# Updates tabOS in place from an update file on a USB stick (no internet
+# registry). Runs as root: sgo-update@find.service / sgo-update@apply.service,
+# started from the "Update tabOS" app.
+#
+#   find   look for the newest update file on plugged-in USB drives and
+#          write what was found to /run/sgo/update.found
+#   apply  copy that file to the tablet, check its signature, install it next
+#          to the running version (it takes effect at the next restart)
+#
+# Update files come from the tabOS GitHub build:
+#   tabos-update-<version>.ociarchive        the system
+#   tabos-update-<version>.sigstore.json     its signature
+# The signature must have been made by this repository's build workflow on the
+# main branch (or a v* tag); anything else is refused. Your apps and files are
+# kept, and the version you're running stays in the boot menu.
+#
+# Progress for the app: /run/sgo/update.status ("STEP n/4 text", "DONE version", "FAILED why").
+set -uo pipefail
+mode=${1:?usage: sgo-update-root find|apply}
+RUN_DIR=/run/sgo
+STATUS=$RUN_DIR/update.status
+FOUND=$RUN_DIR/update.found
+LOG=/var/log/sgo-update.log
+WORK=/var/lib/sgo/update
+MNT_BASE=$RUN_DIR/update-media
+IDENTITY='^https://github\.com/sockalingamAnnamalai/tabOS/\.github/workflows/build\.yml@refs/(heads/main|tags/v[0-9][0-9.a-z-]*)$'
+ISSUER=https://token.actions.githubusercontent.com
+COSIGN=/usr/libexec/sgo/cosign   # pinned release, see build_files/30-packages.sh
+mkdir -p "$RUN_DIR"
+exec > >(tee -a "$LOG") 2>&1
+echo "== $(date -Is) update: $mode"
+
+cleanup_mounts() {
+    for m in "$MNT_BASE"/*; do
+        [ -d "$m" ] || continue
+        umount "$m" 2>/dev/null; rmdir "$m" 2>/dev/null
+    done
+}
+fail() {
+    echo "FAILED $*" > "$STATUS"; echo "FAILED: $*"
+    rm -rf "$WORK"; cleanup_mounts; exit 1
+}
+step() { echo "STEP $1/4 $2" > "$STATUS"; echo "== $2"; }
+trap cleanup_mounts EXIT
+[ "$(id -u)" = 0 ] || fail "must run as root"
+
+# Mount USB drive partitions that hold files (read-only) so they can be searched.
+# Drives already opened in Files are searched where they are. CI test machines
+# use a virtual (non-USB) drive instead.
+mount_usb_media() {
+    mkdir -p "$MNT_BASE"
+    local ROOT=""
+    eval "$(/usr/libexec/sgo/sgo-install-disks --root)"
+    local name fstype tran pk mp i=0
+    while read -r name fstype mp; do
+        [ -n "$fstype" ] || continue
+        case "$fstype" in exfat|vfat|ntfs|ntfs3|ext4|btrfs|xfs) ;; *) continue ;; esac
+        [ -z "$mp" ] || continue
+        pk=$(lsblk -ndo PKNAME "$name" 2>/dev/null)
+        pk=${pk:-$(basename "$name")}   # a drive formatted without partitions
+        tran=$(lsblk -ndo TRAN "/dev/$pk" 2>/dev/null)
+        if [ "$tran" != usb ]; then
+            # CI virtual machine only: any virtual disk other than the system disk.
+            [ "${SGO_UPDATE_CI:-}" = 1 ] && systemd-detect-virt -q --vm && [ -n "$pk" ] && [ "$pk" != "$ROOT" ] || continue
+        fi
+        i=$((i + 1)); mkdir -p "$MNT_BASE/$i"
+        mount -o ro,nosuid,nodev,noexec "$name" "$MNT_BASE/$i" 2>/dev/null || rmdir "$MNT_BASE/$i"
+    done < <(lsblk -nrpo NAME,FSTYPE,MOUNTPOINT 2>/dev/null | awk 'NF>=2')
+}
+
+# Prints the newest update file (by version) that has a signature next to it.
+find_update() {
+    mount_usb_media
+    find /run/media "$MNT_BASE" -maxdepth 3 -type f -name 'tabos-update-*.ociarchive' 2>/dev/null |
+    while read -r f; do
+        [ -f "${f%.ociarchive}.sigstore.json" ] && printf '%s\t%s\n' "$(basename "$f" .ociarchive | sed 's/^tabos-update-//')" "$f"
+    done | sort -t$'\t' -k1,1V | tail -n1
+}
+
+current=$(sed -n 's/^SGO_VERSION=//p' /usr/share/sgo/version)
+
+case "$mode" in
+find)
+    rm -f "$FOUND"
+    hit=$(find_update)
+    if [ -z "$hit" ]; then
+        echo "NONE" > "$FOUND"; echo "no update file found"
+    else
+        IFS=$'\t' read -r ver file <<<"$hit"
+        printf 'VERSION=%s\nFILE=%s\nSIZE=%s\nCURRENT=%s\n' "$ver" "$(basename "$file")" "$(stat -c %s "$file")" "$current" > "$FOUND"
+        echo "found $file (version $ver, running $current)"
+    fi
+    chmod 0644 "$FOUND" ;;
+apply)
+    hit=$(find_update)
+    [ -n "$hit" ] || fail "No update file found. Plug in the USB stick with the update file and try again."
+    IFS=$'\t' read -r ver file <<<"$hit"
+    sig="${file%.ociarchive}.sigstore.json"
+    echo "update file: $file (version $ver, running $current)"
+
+    for b in /sys/class/power_supply/BAT*; do
+        [ -e "$b/capacity" ] || continue
+        cap=$(cat "$b/capacity"); st=$(cat "$b/status" 2>/dev/null)
+        if [ "$cap" -lt 30 ] && [ "$st" != Charging ] && [ "$st" != Full ]; then
+            fail "Battery is at ${cap}%. Plug in the charger and try again."
+        fi
+    done
+    size=$(stat -c %s "$file")
+    avail=$(( $(df --output=avail -k /var | tail -n1 | tr -d ' ') * 1024 ))
+    # The file itself, plus room for the new version next to the running one.
+    [ "$avail" -ge $((size * 2 + 2 * 1024 * 1024 * 1024)) ] \
+        || fail "Not enough free space on the tablet (need $(( (size * 2) / 1000000000 + 2 )) GB free)."
+
+    # Copy first, then check and install the copy: the stick can't swap the
+    # file between the check and the install.
+    step 1 "Copying the update file to the tablet"
+    rm -rf "$WORK"; install -d -m 0700 "$WORK"
+    cp "$file" "$WORK/update.ociarchive" && cp "$sig" "$WORK/update.sigstore.json" \
+        || fail "Could not copy the update file from the USB stick."
+    sync
+    cleanup_mounts
+
+    step 2 "Checking the signature"
+    [ -x "$COSIGN" ] || fail "The signature checker (cosign) is missing."
+    if ! "$COSIGN" verify-blob --bundle "$WORK/update.sigstore.json" \
+            --certificate-identity-regexp "$IDENTITY" --certificate-oidc-issuer "$ISSUER" \
+            "$WORK/update.ociarchive"; then
+        fail "The update file's signature is not valid: it was not made by the tabOS build, or the file is damaged. Nothing was changed."
+    fi
+    echo "signature: valid (tabOS build on GitHub)"
+
+    step 3 "Installing the new version next to the current one"
+    bootc switch --transport oci-archive "$WORK/update.ociarchive" \
+        || fail "Installing the update failed. Nothing was changed; tabOS $current keeps running."
+
+    step 4 "Cleaning up"
+    rm -rf "$WORK"
+    sync
+    echo "DONE $ver" > "$STATUS"
+    echo "== $(date -Is) staged $ver; it starts at the next restart" ;;
+*) echo "usage: sgo-update-root find|apply" >&2; exit 64 ;;
+esac

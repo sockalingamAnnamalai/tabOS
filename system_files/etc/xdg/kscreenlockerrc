@@ -1,4 +1,5 @@
-# Phase 1 has no password, so a lock screen protects nothing and only gets in the way.
+# No lock screen until a PIN is set in Tools -> Screen lock PIN (which turns
+# these on in the user's own settings).
 [Daemon]
 Autolock=false
 LockOnResume=false

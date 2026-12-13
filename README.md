@@ -13,6 +13,7 @@ It's built on Fedora Kinoite 45 (Fedora Atomic) with Plasma Mobile and Waydroid.
 3. **Boot the Go from the stick:** shut down, plug in the stick, hold **Volume Down**, press **Power**. The `surface` image needs Secure Boot off.
 4. **Use it:** connect Wi-Fi (swipe down from the top), then tap **Android**.
 5. **Optional: install to the tablet** with **Install tabOS to this tablet** on the home screen. See docs/INSTALL_TO_TABLET.md first: it erases the tablet's own storage.
+6. **Updates** keep your apps and files: put a signed update file on a USB stick and open **Update tabOS**. See docs/UPDATES.md.
 
 ## Build it yourself (Linux x86-64 with podman)
 

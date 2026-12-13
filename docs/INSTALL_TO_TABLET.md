@@ -28,6 +28,10 @@ tabOS from the USB stick to it.
 
 Keep the USB stick: it can start the tablet and reinstall tabOS later.
 
+After installing: updates no longer need a reinstall. Use **Update tabOS** with
+an update file on a USB stick (docs/UPDATES.md). To lock the tablet, set a PIN in
+Tools → Screen lock PIN.
+
 ## What the installer will and won't do
 
 - It only runs when you start it and type ERASE. Nothing installs automatically.

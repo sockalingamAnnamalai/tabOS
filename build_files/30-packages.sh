@@ -49,4 +49,14 @@ command -v plasma-apply-wallpaperimage >/dev/null || die "plasma-apply-wallpaper
 [ -f /usr/share/applications/org.kde.plasma.keyboard.desktop ] || die "plasma-keyboard desktop file missing"
 [ -x /usr/lib/waydroid/data/scripts/waydroid-net.sh ] || [ -f /usr/lib/waydroid/data/scripts/waydroid-net.sh ] \
   || die "waydroid network script missing"
+# Signature checker for update files (Update tabOS): the official cosign
+# release binary, pinned by its checksum, the same version the build signs with.
+COSIGN_VERSION=v3.1.6
+COSIGN_SHA256=318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6
+log "Installing cosign $COSIGN_VERSION (update signature checks)"
+curl -fsSL --retry 3 -o /usr/libexec/sgo/cosign \
+    "https://github.com/sigstore/cosign/releases/download/$COSIGN_VERSION/cosign-linux-amd64" \
+    || die "could not download cosign"
+echo "$COSIGN_SHA256  /usr/libexec/sgo/cosign" | sha256sum -c - || die "cosign checksum mismatch"
+chmod 0755 /usr/libexec/sgo/cosign
 log "Package stack installed"

@@ -41,6 +41,10 @@ done
 # account-creation wizard and create an admin user. Phase 1 uses the
 # preconfigured "tablet" user instead.
 systemctl mask plasma-setup.service >/dev/null 2>&1 && log "masked plasma-setup.service"
+# The firmware (EFI) partition is mounted by the boot-loader updater only when
+# needed; systemd's automatic /efi mount fails on installed systems (no /efi
+# folder on the read-only system) and showed up as a failed unit.
+systemctl mask efi.automount >/dev/null 2>&1 && log "masked efi.automount"
 # Speed: rebuilding the manual-page index took 12 s of disk work at every boot
 # (measured in the CI VM); it is slow on a USB stick and nobody reads man pages here.
 for u in fedora-atomic-desktop-mandb-update.service man-db-cache-update.service man-db-restart-cache-update.service; do

@@ -61,9 +61,9 @@ sleep 30
     echo "focus_script_loaded=$(as_tablet "$QDBUS" org.kde.KWin /Scripting org.kde.kwin.Scripting.isScriptLoaded sgo-focus 2>&1)"
     # Start each app in its own app-*.scope, as the home screen does.
     echo "focus_wayland=${wl:-none}"
-    as_tablet systemd-run --user --scope -q -u app-org.kde.kalk@ci.scope kalk >/tmp/focus-kalk.log 2>&1 &
+    as_tablet systemd-run --user --scope -q -u app-org.kde.kalk-ci.scope kalk >/tmp/focus-kalk.log 2>&1 &
     sleep 15
-    as_tablet systemd-run --user --scope -q -u app-org.kde.kwrite@ci.scope kwrite >/tmp/focus-kwrite.log 2>&1 &
+    as_tablet systemd-run --user --scope -q -u app-org.kde.kwrite-ci.scope kwrite >/tmp/focus-kwrite.log 2>&1 &
     sleep 15
     echo "focus_app_errors=$(tail -n 3 /tmp/focus-kalk.log /tmp/focus-kwrite.log 2>/dev/null | tr '\n' ' ' | cut -c1-400)"
     echo "focus_status=$(as_tablet /usr/libexec/sgo/sgo-focus status 2>&1 | tr '\n' ';')"

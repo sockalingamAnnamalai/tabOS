@@ -25,9 +25,8 @@
     {"row": 0, "column": 4, "app": "org.kde.okular.desktop"},
     {"row": 0, "column": 5, "app": "org.kde.kwrite.desktop"},
     {"row": 1, "column": 0, "app": "sgo-ambient.desktop"},
-    {"row": 1, "column": 1, "app": "org.kde.kdeconnect.app.desktop"},
-    {"row": 1, "column": 2, "app": "org.kde.discover.desktop"},
-    {"row": 1, "column": 3, "folder": "Tools", "apps": [
+    {"row": 1, "column": 1, "app": "org.kde.discover.desktop"},
+    {"row": 1, "column": 2, "folder": "Tools", "apps": [
       "org.kde.konsole.desktop",
       "org.kde.plasma-systemmonitor.desktop",
       "sgo-diagnostics.desktop",
@@ -39,7 +38,7 @@
       "sgo-focus-mode.desktop",
       "sgo-pin.desktop"
     ]},
-    {"row": 1, "column": 4, "app": "sgo-install.desktop"},
-    {"row": 1, "column": 5, "app": "sgo-update.desktop"}
+    {"row": 1, "column": 3, "app": "sgo-install.desktop"},
+    {"row": 1, "column": 4, "app": "sgo-update.desktop"}
   ]
 }

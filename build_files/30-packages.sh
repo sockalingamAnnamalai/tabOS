@@ -37,6 +37,20 @@ for p in plasma-welcome-fedora plasma-welcome; do
     fi
 done
 ! rpm -q plasma-welcome >/dev/null 2>&1 || die "plasma-welcome still installed"
+
+# KDE Connect (phone link) is not used; removing it saves memory and a background
+# service that listens on the network. Remove only its own packages.
+log "Removing KDE Connect"
+kc=$(rpm -qa --qf '%{NAME}\n' | grep -E '^(kdeconnectd|kde-connect.*|kdeconnect.*)$' || true)
+if [ -n "$kc" ]; then
+    before=$(rpm -qa | wc -l)
+    # shellcheck disable=SC2086
+    dnf -y remove $kc || die "could not remove KDE Connect"
+    removed=$((before - $(rpm -qa | wc -l)))
+    log "KDE Connect removed ($removed packages)"
+    [ "$removed" -le 12 ] || die "removing KDE Connect took $removed packages with it; check dependencies"
+fi
+! rpm -qa | grep -qiE '^kde-?connect' || die "KDE Connect still installed"
 require_rpm plasma-workspace plasma-mobile
 require_rpm plasma-mobile plasma-keyboard iio-sensor-proxy waydroid thermald \
             cloud-utils-growpart kdialog nftables python3 lxc dnsmasq \

@@ -15,6 +15,8 @@
 - The install and update apps no longer report "stopped unexpectedly" after a minute while still working.
 - The update check fits in 4 GB of memory (the build signs the update's checksum file).
 
+**Lighter:** KDE Connect is removed (not used; one less network service). The location agent and the X11 screen-sharing bridge no longer start at login. Diagnostics now include the last shutdown, Android crash reports, memory and graphics errors, and the biggest memory users.
+
 **Screen-lock PIN** (Tools → Screen lock PIN): optional. With a PIN the tablet locks at start-up, on wake and after 5 minutes unused. Changing or removing it needs the current PIN. Without one there's no lock screen, as before.
 
 **Other**

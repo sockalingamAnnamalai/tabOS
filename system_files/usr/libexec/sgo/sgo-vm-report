@@ -62,6 +62,13 @@ QDBUS=$(command -v qdbus6 || command -v qdbus-qt6 || command -v qdbus || echo qd
 sleep 30
 {
     echo "focus_script_loaded=$(as_tablet "$QDBUS" org.kde.KWin /Scripting org.kde.kwin.Scripting.isScriptLoaded sgo-focus 2>&1)"
+    # Swipe gestures (bottom edge -> app switcher / home) live in KWin effects
+    # and scripts that Plasma Mobile turns on in kwinrc's [Plugins] group.
+    echo "kwin_effects=$(as_tablet "$QDBUS" org.kde.KWin /Effects org.kde.kwin.Effects.loadedEffects 2>&1 | tr '\n' ' ')"
+    echo "kwin_scripts_mobile=$(for n in mobiletaskswitcher convergentwindows; do printf '%s:%s ' "$n" "$(as_tablet "$QDBUS" org.kde.KWin /Scripting org.kde.kwin.Scripting.isScriptLoaded "$n" 2>&1)"; done)"
+    echo "kwinrc_plugins=$(for f in "/home/tablet/.config/kwinrc" /home/tablet/.config/plasma-mobile/kwinrc /etc/xdg/kwinrc /usr/share/plasma-mobile/kwinrc; do [ -f "$f" ] && printf '%s{%s} ' "$f" "$(sed -n '/^\[Plugins\]/,/^\[/p' "$f" | grep -v '^\[' | grep -v '^#' | tr '\n' ' ')"; done)"
+    echo "plasma_mobile_config=$(ls /home/tablet/.config/plasma-mobile/ 2>&1 | tr '\n' ' ')"
+    echo "xdg_config_dirs=$(tr '\0' '\n' < /proc/"$(pgrep -u tablet -x kwin_wayland | head -n1)"/environ 2>/dev/null | grep -E '^XDG_CONFIG_DIRS=' | cut -d= -f2)"
     # Start each app as its own app-* unit of the user's service manager, as the
     # home screen does. (A --scope started from this root service could not be
     # moved into the user's tree, so the apps were outside any app unit.)

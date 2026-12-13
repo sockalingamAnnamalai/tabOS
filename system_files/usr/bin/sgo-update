@@ -48,6 +48,10 @@ if ! systemctl start --no-block sgo-update@apply.service; then
     dlg --error "The update could not be started. Nothing was changed."
     exit 1
 fi
+# A oneshot service is "activating" for its whole run, never "active":
+# it has stopped only when it is inactive or failed.
+stopped() { case "$(systemctl show -p ActiveState --value "$1" 2>/dev/null)" in inactive|failed) return 0 ;; *) return 1 ;; esac; }
+
 progress_open "Starting…"
 start=$(date +%s); last=""
 for _ in $(seq 1 10800); do   # up to 3 hours
@@ -69,7 +73,7 @@ for _ in $(seq 1 10800); do   # up to 3 hours
                  dlg --error "The update was not installed:\n\n${s#FAILED }\n\nThe details are in /var/log/sgo-update.log."
                  exit 1 ;;
     esac
-    if [ "$s" = "$last" ] && ! systemctl is-active --quiet sgo-update@apply.service && [ "$mins" -ge 1 ]; then
+    if [ "$s" = "$last" ] && stopped sgo-update@apply.service && [ "$mins" -ge 1 ]; then
         sleep 3
         [ "$(stat -c %Y "$RUN_DIR/update.status" 2>/dev/null || echo 0)" -gt "$before" ] &&
             case "$(cat "$RUN_DIR/update.status" 2>/dev/null)" in DONE*|FAILED*) continue ;; esac

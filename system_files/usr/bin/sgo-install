@@ -67,6 +67,10 @@ if ! systemctl start --no-block "sgo-install@$name.service"; then
     exit 1
 fi
 
+# A oneshot service is "activating" for its whole run, never "active":
+# it has stopped only when it is inactive or failed.
+stopped() { case "$(systemctl show -p ActiveState --value "$1" 2>/dev/null)" in inactive|failed) return 0 ;; *) return 1 ;; esac; }
+
 progress_open "Starting…"
 start=$(date +%s); last=""
 for _ in $(seq 1 14400); do   # up to 4 hours
@@ -88,7 +92,7 @@ for _ in $(seq 1 14400); do   # up to 4 hours
                  dlg --error "Installation failed:\n\n${s#FAILED }\n\nThe details are in /var/log/sgo-install.log. Tablet diagnostics include them."
                  exit 1 ;;
     esac
-    if [ "$s" = "$last" ] && ! systemctl is-active --quiet "sgo-install@$name.service" && [ "$mins" -ge 1 ]; then
+    if [ "$s" = "$last" ] && stopped "sgo-install@$name.service" && [ "$mins" -ge 1 ]; then
         sleep 3
         [ "$(stat -c %Y "$RUN_DIR/install.status" 2>/dev/null || echo 0)" -gt "$before" ] &&
             case "$(cat "$RUN_DIR/install.status" 2>/dev/null)" in DONE*|FAILED*) continue ;; esac

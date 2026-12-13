@@ -30,6 +30,26 @@ mkdir -p /run/sgo
   bootc status 2>&1 | head -n 30
   tail -n 40 /var/log/sgo-update.log 2>/dev/null
   echo "screen lock PIN: $(SGO_PIN_UID=1000 /usr/libexec/sgo/sgo-pin-root status 2>/dev/null)"
+  echo; echo "### last shutdown (end of the previous start)"
+  journalctl -b -1 -n 80 --no-pager -o short-monotonic 2>&1 | tail -n 80
+  echo; echo "### memory pressure and out-of-memory kills (this start)"
+  cat /proc/pressure/memory 2>&1
+  journalctl -b -k --no-pager -o short-monotonic 2>/dev/null | grep -iE 'out of memory|oom|killed process|lowmemory' | tail -n 30
+  echo; echo "### graphics (this start)"
+  journalctl -b -k --no-pager -o short-monotonic 2>/dev/null | grep -iE 'i915|drm|gpu hang|\bhang\b' | tail -n 40
+  echo; echo "### android crash reports (app names and errors only; no app data)"
+  if waydroid status 2>/dev/null | grep -q 'Container:.*RUNNING'; then
+    timeout 20 waydroid shell -- logcat -d -b crash 2>&1 | tail -n 150
+    echo "--- android: app deaths, memory kills, not-responding (last 60)"
+    timeout 20 waydroid shell -- logcat -d -b main -b system -b events 2>/dev/null |
+      grep -iE 'lowmemorykiller|lmkd|has died|ANR in|FATAL|am_kill|am_crash|SurfaceFlinger.*error|gralloc|codec.*error' | tail -n 60
+    echo "--- android: memory"
+    timeout 20 waydroid shell -- cat /proc/meminfo 2>/dev/null | head -n 5
+    echo "--- android: video decoders"
+    timeout 20 waydroid shell -- getprop 2>/dev/null | grep -iE 'gralloc|egl|vulkan|media|codec|ro.hardware' | head -n 30
+  else
+    echo "(Android is not running: open an Android app first, then run diagnostics)"
+  fi
   echo; echo "### journal errors this boot (last 200)"
   journalctl -b -p err --no-pager -o short-monotonic 2>/dev/null | tail -n 200
 } > "$out" 2>&1

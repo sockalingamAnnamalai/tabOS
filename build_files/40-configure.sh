@@ -71,6 +71,17 @@ for f in org.kde.kinfocenter.desktop org.kde.kdeconnect.sms.desktop org.kde.kdec
     log "hidden $(basename "$f")"
 done
 
+log "Speed: background programs a tablet without GPS or X11 screen sharing doesn't need"
+# Location agent (no GPS; Wi-Fi location services are gone) and the X11
+# screen-sharing bridge each cost memory and start-up time. Installed, not started.
+for f in /etc/xdg/autostart/geoclue-demo-agent.desktop /etc/xdg/autostart/org.kde.xwaylandvideobridge.desktop; do
+    if [ -f "$f" ]; then
+        sed -i '/^Hidden=/d' "$f"; echo "Hidden=true" >> "$f"; log "not started at login: $(basename "$f")"
+    else
+        log "(not present: $(basename "$f"))"
+    fi
+done
+
 log "Tablet UX: home screen layout"
 /usr/libexec/sgo/sgo-homescreen-js /usr/share/sgo/homescreen.json >/dev/null || die "home screen layout is invalid"
 python3 - <<'EOPY' || die "home screen lists an app that is not installed"

@@ -24,6 +24,8 @@ sec() { echo; echo "### $*"; }
   sec "android network security"; /usr/libexec/sgo/sgo-android-guard status 2>&1; cat /run/sgo/selftest.txt 2>/dev/null
   sec "focus mode"; kreadconfig6 --file kwinrc --group Plugins --key sgo-focusEnabled --default true; /usr/libexec/sgo/sgo-focus status 2>&1
   sec "memory"; free -m; swapon --show; zramctl 2>/dev/null
+  sec "biggest memory users (program names only)"; ps -eo rss=,comm= --sort=-rss 2>/dev/null | head -n 25 | awk '{printf "%6d MB  %s\n", $1/1024, $2}'
+  sec "programs started at login"; systemctl --user list-units --no-legend --plain 'app-*' 2>/dev/null | awk '{print $1}'
   sec "storage"; df -h -x tmpfs -x devtmpfs; lsblk -o NAME,SIZE,TYPE,TRAN,FSTYPE,MOUNTPOINTS
   sec "services"; systemctl --failed --no-legend
   sec "system-level details"

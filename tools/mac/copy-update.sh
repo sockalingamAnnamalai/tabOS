@@ -24,6 +24,8 @@ need=$(unzip -l "$zip" | awk -v f="$archive" '$4==f{print $1}')
 free=$(df -k "$vol" | awk 'NR==2{print $4*1024}')
 [ "$free" -gt "$need" ] || { echo "Not enough space on $vol: need $((need/1000000000 + 1)) GB"; exit 1; }
 echo "== Copying $archive ($((need/1000000)) MB) to $vol"
+echo "   This can take 20 minutes or more on a slow stick. Do NOT unplug it until"
+echo "   this window says \"Stick ejected\"."
 unzip -o "$zip" "$archive" "$sha" "$sig" -d "$vol"
 echo "== Checking the copy"
 want=$(unzip -p "$zip" "$sha" | awk '{print $1}')

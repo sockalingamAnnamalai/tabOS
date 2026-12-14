@@ -1,0 +1,4 @@
+# Load Intel's HuC video firmware (in intel-gpu-firmware) on the Surface Go's
+# HD 615, so video decoding through VA-API (Firefox, video players) uses the
+# hardware fully. enable_guc=2 = HuC only; GuC scheduling stays off.
+kargs = ["i915.enable_guc=2"]

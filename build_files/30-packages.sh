@@ -52,6 +52,28 @@ if [ -n "$kc" ]; then
 fi
 ! rpm -qa | grep -qiE '^kde-?connect' || die "KDE Connect still installed"
 
+# KDE's mail/calendar database (Akonadi with its own MariaDB server) is not used
+# by any tablet app. Remove it only if no other installed package needs it.
+log "Removing the unused mail/calendar database (Akonadi)"
+pim=$(rpm -q --qf '%{NAME}\n' akonadi-server akonadi-server-mysql mariadb-server mariadb-backup \
+        mariadb-gssapi-server mariadb-cracklib-password-check 2>/dev/null | grep -v 'not installed' || true)
+if [ -n "$pim" ]; then
+    # shellcheck disable=SC2086
+    if why=$(rpm -e --test $pim 2>&1); then
+        before=$(rpm -qa | wc -l)
+        # shellcheck disable=SC2086
+        dnf -y remove $pim || die "could not remove Akonadi"
+        log "Akonadi removed ($((before - $(rpm -qa | wc -l))) packages)"
+    else
+        log "Akonadi kept: other packages need it: $(echo "$why" | head -n 3 | tr '\n' ' ')"
+    fi
+fi
+
+# Video: HuC firmware for the HD 615 (loaded via i915.enable_guc=2 in kargs.d).
+ls /usr/lib/firmware/i915/kbl_huc* >/dev/null 2>&1 || die "Intel HuC video firmware (kbl_huc) missing"
+# Speed: tuned's power profiles (full speed while charging, /etc/tuned/ppd.conf).
+require_rpm tuned tuned-ppd
+
 # Flatpak apps install into the tablet user's own account (no admin account exists,
 # so system-wide installs could never be approved). Fedora's system-wide Flathub
 # entry only made Discover ask for a password, so it goes; Flathub is added per

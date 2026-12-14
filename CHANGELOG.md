@@ -19,6 +19,12 @@
 - Android's network security check is faster and more reliable: blocked test connections wait 1 s instead of 3 s (about 20 of them run at each start); the check no longer fails when the tablet is busy and a test listener starts slowly; the first DNS lookup gets more time. The check no longer fails when Wi-Fi isn't connected yet (with no network, nothing can reach the firewall to be counted, which counted as a failure). If Android stops before the check can run, it says so instead of reporting a security failure. Diagnostics keep the details of the last failed check, even after a restart.
 - Discover installs Flatpak apps from Flathub into your own account, with no password prompt. (Fedora's system-wide app sources asked for an admin password that tabOS deliberately doesn't have; they're now turned off, which can be undone.)
 
+**Shutdown:** a program that doesn't stop is now killed after 15 s (was 90 s each), and Android gets at most 15 s, so a stuck service can't keep the tablet running with the screen dark.
+
+**Video:** Intel's HuC video firmware is loaded (boot option `i915.enable_guc=2`), so hardware video decoding in Linux apps works fully. Android apps decode video in software inside Android, so this doesn't change Android video.
+
+**Speed:** the Balanced power profile runs at full speed while charging and saves battery when unplugged. KDE's unused mail/calendar database (Akonadi and its MariaDB server) is removed when nothing else needs it. Diagnostics now show the sound setup (devices, outputs, volume, warnings) and the power profile.
+
 **Lighter:** KDE Connect is removed (not used; one less network service). The location agent and the X11 screen-sharing bridge no longer start at login. Diagnostics now include the last shutdown, Android crash reports, memory and graphics errors, and the biggest memory users.
 
 **Screen-lock PIN** (Tools → Screen lock PIN): optional. With a PIN the tablet locks at start-up, on wake and after 5 minutes unused. Changing or removing it needs the current PIN. Without one there's no lock screen, as before.

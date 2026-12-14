@@ -30,6 +30,13 @@ sec() { echo; echo "### $*"; }
     i=$((${i:-0} + 1)); echo "Wi-Fi network $i: $(nmcli -g 802-11-wireless-security.psk-flags connection show "$n" 2>/dev/null)"
   done
   journalctl --user -u sgo-wifi-keep.service --no-pager -n 10 -o cat 2>/dev/null
+  sec "sound (devices, outputs, volume; no recordings)"
+  cat /proc/asound/cards 2>/dev/null
+  wpctl status 2>&1 | sed -n '/^Audio/,/^Video/p' | head -n 40
+  wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>&1
+  wpctl inspect @DEFAULT_AUDIO_SINK@ 2>/dev/null | grep -E 'node.name|node.description|api.alsa.pcm|device.profile' | head -n 10
+  journalctl --user -b -u wireplumber.service -u pipewire.service -p warning --no-pager -n 25 -o cat 2>/dev/null
+  sec "power profile"; powerprofilesctl get 2>&1; tuned-adm active 2>&1
   sec "programs started at login"; systemctl --user list-units --no-legend --plain 'app-*' 2>/dev/null | awk '{print $1}'
   sec "storage"; df -h -x tmpfs -x devtmpfs; lsblk -o NAME,SIZE,TYPE,TRAN,FSTYPE,MOUNTPOINTS
   sec "services"; systemctl --failed --no-legend

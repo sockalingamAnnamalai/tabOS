@@ -171,6 +171,10 @@ jobs:
           grep -q 'shell=org.kde.plasma.mobileshell' vm-report.txt || { echo "the touch shell (Plasma Mobile) is not running"; exit 1; }
           grep -q 'folio_favorites=1' vm-report.txt || { echo "home screen dock was not set up"; exit 1; }
           ! grep -qE '^windows=.*(welcome|initial-start|setup)' vm-report.txt || { echo "a first-run wizard is covering the home screen"; exit 1; }
+          grep -qE '^cmdline=.*i915\.enable_guc=2' vm-report.txt || { echo "::error::the video firmware boot option (i915.enable_guc=2) is missing"; exit 1; }
+          grep -q '^stop_timeout=15s' vm-report.txt || { echo "::error::the 15 s shutdown limit is not active"; exit 1; }
+          grep -qE '^power_profile=balanced tuned=throughput-performance' vm-report.txt || echo "::warning::power profile on mains power is not full speed: $(grep '^power_profile=' vm-report.txt)"
+          grep '^akonadi_installed=' vm-report.txt || true
           grep -qE '^cmdline=.* quiet' vm-report.txt || echo "::warning::boot options lack 'quiet': the boot screen will show text"
           grep -q '^wallpaper=.*SGO-Aurora' vm-report.txt || echo "::warning::the Aurora wallpaper was not applied"
           grep -q '^taskswitcher_auto=true' vm-report.txt || { echo "::error::the app switcher (swipe up from the bottom) did not load"; exit 1; }

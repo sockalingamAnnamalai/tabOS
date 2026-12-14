@@ -3,7 +3,7 @@
 out=/dev/virtio-ports/org.sgo.report
 home=$(getent passwd tablet | cut -d: -f6)
 # Give the first-login setup (wallpaper, look, home screen, shell restart) time to finish.
-for _ in $(seq 1 60); do [ -f "$home/.config/sgo/homescreen-v1" ] && break; sleep 3; done
+for _ in $(seq 1 60); do [ -f "$home/.config/sgo/homescreen-v2" ] && break; sleep 3; done
 sleep 25
 {
   echo "SGO-REPORT-BEGIN"
@@ -117,6 +117,23 @@ sleep 30
         echo "focus_direct=kwrite not running"
     fi
     echo "SGO-FOCUS-END"
+} >> "$out" 2>&1
+
+# CI only: the YouTube and Plex apps start and keep running (no account, no video).
+{
+    appenv="-E WAYLAND_DISPLAY=${wl:-wayland-0} -E QT_QPA_PLATFORM=wayland -E GDK_BACKEND=wayland"
+    echo "plezy_missing_libs=$(LD_LIBRARY_PATH=/usr/lib/plezy/lib ldd /usr/lib/plezy/plezy 2>&1 | grep -c 'not found')"
+    # shellcheck disable=SC2086
+    as_tablet systemd-run --user -q -u app-org.kde.plasmatube-ci $appenv plasmatube >/tmp/app-plasmatube.log 2>&1
+    # shellcheck disable=SC2086
+    as_tablet systemd-run --user -q -u app-com.edde746.plezy-ci $appenv plezy >/tmp/app-plezy.log 2>&1
+    sleep 25
+    for a in plasmatube plezy; do
+        echo "app_${a}=$(pgrep -u tablet -f "$a" >/dev/null && echo running || echo stopped)"
+    done
+    echo "app_logs=$(journalctl -b --no-pager -o cat _UID="$uid" 2>/dev/null | grep -iE 'plasmatube|plezy' | tail -n 6 | tr '\n' ';' | cut -c1-600)"
+    as_tablet systemctl --user stop app-org.kde.plasmatube-ci.service app-com.edde746.plezy-ci.service >/dev/null 2>&1
+    echo "SGO-APPS-END"
 } >> "$out" 2>&1
 
 # CI only: screen-lock PIN helper (called directly as root; the app reaches it

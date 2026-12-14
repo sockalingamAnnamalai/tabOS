@@ -162,6 +162,8 @@ jobs:
           sudo python3 tests/vm/screendump.py qmon.sock vm-screen.png || echo "screenshot failed"
           # Focus mode test runs next in the VM (opens two apps).
           for i in $(seq 1 12); do grep -q SGO-FOCUS-END vm-report.txt 2>/dev/null && break; sleep 10; done
+          # Then the YouTube and Plex apps are started.
+          for i in $(seq 1 9); do grep -q SGO-APPS-END vm-report.txt 2>/dev/null && break; sleep 10; done
           sudo kill "$qpid" 2>/dev/null || true
           echo "---- VM boot report ----"; cat vm-report.txt
           grep -q SGO-REPORT-END vm-report.txt || { echo "VM did not report a completed boot"; exit 1; }
@@ -178,6 +180,9 @@ jobs:
           grep -qE '^cmdline=.* quiet' vm-report.txt || echo "::warning::boot options lack 'quiet': the boot screen will show text"
           grep -q '^wallpaper=.*SGO-Aurora' vm-report.txt || echo "::warning::the Aurora wallpaper was not applied"
           grep -q '^taskswitcher_auto=true' vm-report.txt || { echo "::error::the app switcher (swipe up from the bottom) did not load"; exit 1; }
+          grep -q '^app_plasmatube=running' vm-report.txt || { echo "::error::PlasmaTube (YouTube) did not start: $(grep '^app_logs=' vm-report.txt)"; exit 1; }
+          grep -q '^app_plezy=running' vm-report.txt || { echo "::error::Plezy (Plex) did not start: $(grep -E '^(app_logs|plezy_missing_libs)=' vm-report.txt)"; exit 1; }
+          grep -q '^plezy_missing_libs=0' vm-report.txt || echo "::warning::Plezy is missing libraries: $(grep '^plezy_missing_libs=' vm-report.txt)"
           grep -q '^android_warm=.*Android not set up: nothing to do' vm-report.txt || { echo "::error::the background Android start did not run at login"; exit 1; }
           grep -q '^wifi_keep_timer=1' vm-report.txt || { echo "::error::the Wi-Fi password keeper is not enabled"; exit 1; }
           grep -q '^flatpak_user=.*remote "flathub"' vm-report.txt || { echo "::error::Flathub was not added for the tablet user (Flatpak apps could not be installed)"; exit 1; }

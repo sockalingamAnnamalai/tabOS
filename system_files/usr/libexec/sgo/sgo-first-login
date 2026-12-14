@@ -65,12 +65,13 @@ if [ ! -f "$state/first-login-done" ]; then
 fi
 
 # 3. Home screen: dock and first page (Plasma Mobile's Folio home screen).
-if [ ! -f "$state/homescreen-v1" ] && [ -n "$QDBUS" ]; then
+# v2 (YouTube and Plex in the dock) replaces the v1 layout once on existing tablets.
+if [ ! -f "$state/homescreen-v2" ] && [ -n "$QDBUS" ]; then
     if js=$(/usr/libexec/sgo/sgo-homescreen-js); then
         out=$($QDBUS org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$js" 2>&1)
         echo "homescreen script: $out"
         if grep -q 'sgo-folio-configured=[1-9]' <<<"$out"; then
-            touch "$state/homescreen-v1"
+            touch "$state/homescreen-v2"
             # Folio reads its layout at start-up, so restart the shell once.
             if systemctl --user -q is-active plasma-plasmashell.service; then
                 systemctl --user restart plasma-plasmashell.service

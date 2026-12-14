@@ -11,34 +11,89 @@
     "wallpaperBlurEffect": 1
   },
   "dock": [
+    "org.kde.plasmatube.desktop",
+    "com.edde746.plezy.desktop",
     "org.mozilla.firefox.desktop",
-    "org.kde.dolphin.desktop",
-    "org.kde.koko.desktop",
     "sgo-android.desktop",
     "org.kde.mobile.plasmasettings.desktop"
   ],
   "page": [
-    {"row": 0, "column": 0, "app": "org.kde.kclock.desktop"},
-    {"row": 0, "column": 1, "app": "org.kde.kweather.desktop"},
-    {"row": 0, "column": 2, "app": "org.kde.kalk.desktop"},
-    {"row": 0, "column": 3, "app": "org.kde.elisa.desktop"},
-    {"row": 0, "column": 4, "app": "org.kde.okular.desktop"},
-    {"row": 0, "column": 5, "app": "org.kde.kwrite.desktop"},
-    {"row": 1, "column": 0, "app": "sgo-ambient.desktop"},
-    {"row": 1, "column": 1, "app": "org.kde.discover.desktop"},
-    {"row": 1, "column": 2, "folder": "Tools", "apps": [
-      "org.kde.konsole.desktop",
-      "org.kde.plasma-systemmonitor.desktop",
-      "sgo-diagnostics.desktop",
-      "sgo-android-security.desktop",
-      "org.kde.spectacle.desktop",
-      "org.kde.filelight.desktop",
-      "org.kde.ark.desktop",
-      "systemsettings.desktop",
-      "sgo-focus-mode.desktop",
-      "sgo-pin.desktop"
-    ]},
-    {"row": 1, "column": 3, "app": "sgo-install.desktop"},
-    {"row": 1, "column": 4, "app": "sgo-update.desktop"}
+    {
+      "row": 0,
+      "column": 0,
+      "app": "org.kde.kclock.desktop"
+    },
+    {
+      "row": 0,
+      "column": 1,
+      "app": "org.kde.kweather.desktop"
+    },
+    {
+      "row": 0,
+      "column": 2,
+      "app": "org.kde.kalk.desktop"
+    },
+    {
+      "row": 0,
+      "column": 3,
+      "app": "org.kde.elisa.desktop"
+    },
+    {
+      "row": 0,
+      "column": 4,
+      "app": "org.kde.okular.desktop"
+    },
+    {
+      "row": 0,
+      "column": 5,
+      "app": "org.kde.kwrite.desktop"
+    },
+    {
+      "row": 1,
+      "column": 0,
+      "app": "sgo-ambient.desktop"
+    },
+    {
+      "row": 1,
+      "column": 1,
+      "app": "org.kde.discover.desktop"
+    },
+    {
+      "row": 1,
+      "column": 2,
+      "folder": "Tools",
+      "apps": [
+        "org.kde.konsole.desktop",
+        "org.kde.plasma-systemmonitor.desktop",
+        "sgo-diagnostics.desktop",
+        "sgo-android-security.desktop",
+        "org.kde.spectacle.desktop",
+        "org.kde.filelight.desktop",
+        "org.kde.ark.desktop",
+        "systemsettings.desktop",
+        "sgo-focus-mode.desktop",
+        "sgo-pin.desktop"
+      ]
+    },
+    {
+      "row": 1,
+      "column": 3,
+      "app": "sgo-install.desktop"
+    },
+    {
+      "row": 1,
+      "column": 4,
+      "app": "sgo-update.desktop"
+    },
+    {
+      "row": 1,
+      "column": 5,
+      "app": "org.kde.dolphin.desktop"
+    },
+    {
+      "row": 2,
+      "column": 0,
+      "app": "org.kde.koko.desktop"
+    }
   ]
 }

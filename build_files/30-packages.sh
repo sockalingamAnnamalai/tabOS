@@ -24,6 +24,8 @@ PACKAGES=(
   koko                   # photos
   okular                 # PDF and document viewer (has a touch mode)
   elisa-player           # music
+  plasmatube             # YouTube (KDE app for phones and tablets; plays with mpv + yt-dlp)
+  yt-dlp                 # video address extractor PlasmaTube plays through
 )
 
 pkg_install "${PACKAGES[@]}"
@@ -91,7 +93,7 @@ require_rpm plasma-workspace plasma-mobile
 require_rpm plasma-mobile plasma-keyboard iio-sensor-proxy waydroid thermald \
             cloud-utils-growpart kdialog nftables python3 lxc dnsmasq \
             rsms-inter-fonts papirus-icon-theme swayidle \
-            plasma-settings kclock kweather kalk koko okular elisa-player
+            plasma-settings kclock kweather kalk koko okular elisa-player plasmatube yt-dlp
 
 [ -f /usr/share/wayland-sessions/plasma-mobile.desktop ] || die "Plasma Mobile session file missing"
 command -v plasmawindowed >/dev/null || die "plasmawindowed missing (needed by the ambient screen)"
@@ -109,4 +111,22 @@ curl -fsSL --retry 3 -o /usr/libexec/sgo/cosign \
     || die "could not download cosign"
 echo "$COSIGN_SHA256  /usr/libexec/sgo/cosign" | sha256sum -c - || die "cosign checksum mismatch"
 chmod 0755 /usr/libexec/sgo/cosign
+# Plex: Plezy, an open-source (GPL-3.0) touch-friendly Plex client. Not in Fedora
+# or Flathub; the project's own Linux RPM, pinned by version and checksum.
+# It installs into /opt, which on this system lives in /var (not updated with
+# the system), so it is moved to /usr/lib/plezy and /opt/plezy points there.
+PLEZY_VERSION=2.26.0
+PLEZY_SHA256=e47a397b8ea6fa704e113fda089d55597e71bf3bf1457f3d8f6f8944906162e9
+log "Installing Plezy $PLEZY_VERSION (Plex)"
+curl -fsSL --retry 3 -o /tmp/plezy.rpm \
+    "https://github.com/edde746/plezy/releases/download/$PLEZY_VERSION/plezy-linux-x64.rpm" \
+    || die "could not download Plezy"
+echo "$PLEZY_SHA256  /tmp/plezy.rpm" | sha256sum -c - || die "Plezy checksum mismatch"
+dnf -y install /tmp/plezy.rpm || die "could not install Plezy"
+rm -f /tmp/plezy.rpm
+src=$(readlink -f /opt)/plezy
+[ -x "$src/plezy" ] || die "Plezy files not found in $src"
+mv "$src" /usr/lib/plezy
+[ -x /usr/lib/plezy/plezy ] && [ -f /usr/share/applications/com.edde746.plezy.desktop ] || die "Plezy install incomplete"
+
 log "Package stack installed"

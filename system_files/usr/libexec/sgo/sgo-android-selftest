@@ -22,6 +22,7 @@ import argparse
 import ipaddress
 import json
 import os
+import select
 import socket
 import subprocess
 import sys
@@ -39,16 +40,21 @@ CANARY_PORT = 47811
 PRIVATE_SAMPLES = ["10.0.0.1", "172.16.0.1", "192.168.0.1", "192.168.1.1",
                    "100.64.0.1", "169.254.169.254"]
 TCP_PORTS = [80, 443, 22]
+# Seconds a probe to a blocked destination waits. The firewall drops silently, so a
+# blocked probe always waits this long; the packet is counted as soon as it is sent,
+# so a short wait proves as much as a long one and makes each Android start faster.
+BLOCKED_WAIT = 1.0
 
 # Runs inside Android's network namespace using the host's python.
 PROBE = r"""
 import socket, sys
 mode, host, port = sys.argv[1], sys.argv[2], int(sys.argv[3])
+wait = float(sys.argv[4]) if len(sys.argv) > 4 else 3
 try:
     kind = socket.SOCK_STREAM if mode == "tcp" else socket.SOCK_DGRAM
     fam, st, pr, _, addr = socket.getaddrinfo(host, port, 0, kind)[0]
     s = socket.socket(fam, st, pr)
-    s.settimeout(3)
+    s.settimeout(wait)
     if mode == "tcp":
         s.connect(addr); print("CONNECTED")
     elif mode == "udp-send":
@@ -121,8 +127,8 @@ class Test:
         self.results.append({"test": name, "kind": "positive", "result": "skipped", "detail": detail})
         print(f"[SKIP] {name}: {detail}")
 
-    def probe(self, mode, host, port):
-        r = run(self.prefix + ["python3", "-c", PROBE, mode, str(host), str(port)], timeout=15)
+    def probe(self, mode, host, port, wait=BLOCKED_WAIT):
+        r = run(self.prefix + ["python3", "-c", PROBE, mode, str(host), str(port), str(wait)], timeout=15 + wait)
         return (r.stdout.strip() or r.stderr.strip() or "no output")
 
     def blocked(self, name, mode, host, port):
@@ -189,11 +195,15 @@ def canary(ip):
     """Start a TCP listener on one of the tablet's LAN addresses (positive control)."""
     code = ("import socket,sys;s=socket.socket(socket.AF_INET6 if ':' in sys.argv[1] else socket.AF_INET);"
             "s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);s.bind((sys.argv[1],int(sys.argv[2])));"
-            "s.listen(8);s.settimeout(40)\n"
+            "s.listen(8);s.settimeout(40);print('READY',flush=True)\n"
             "while True:\n  c,_=s.accept();c.close()")
     p = subprocess.Popen([sys.executable, "-c", code, ip, str(CANARY_PORT)],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    time.sleep(0.5)
+                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    # Wait until it is actually listening: on a busy tablet (Android just started)
+    # Python can take seconds to start, and a fixed short pause made this check fail.
+    ready = select.select([p.stdout], [], [], 15)[0]
+    if ready:
+        p.stdout.readline()
     return p
 
 
@@ -226,7 +236,13 @@ def main_test(t):
     if guard.returncode != 0:
         return
 
-    out = t.probe("dns", ANDROID_HOST4, 53)
+    # The first lookups after Android starts can be slow (the forwarder has an empty
+    # cache and Wi-Fi may still be settling): wait longer and try up to 3 times.
+    for _ in range(3):
+        out = t.probe("dns", ANDROID_HOST4, 53, wait=5)
+        if out == "REPLY":
+            break
+        time.sleep(2)
     t.record("DNS on Android bridge answers (allowed path)", out == "REPLY", out, "positive")
     internet_test(t)
 
@@ -234,7 +250,7 @@ def main_test(t):
     canaries = []
     for ip in own4[:2]:
         canaries.append(canary(ip))
-        reach = subprocess.run([sys.executable, "-c", PROBE, "tcp", ip, str(CANARY_PORT)],
+        reach = subprocess.run([sys.executable, "-c", PROBE, "tcp", ip, str(CANARY_PORT), "5"],
                                capture_output=True, text=True).stdout.strip()
         t.record(f"canary on tablet LAN address {ip} reachable from tablet", reach == "CONNECTED", reach, "positive")
         t.blocked(f"Android -> tablet LAN address {ip}:{CANARY_PORT}", "tcp", ip, CANARY_PORT)
@@ -327,6 +343,11 @@ def main():
         f.write(f"{verdict.upper()} {report['time']}\n")
         for r in t.results:
             f.write(f"{r['result'].upper():7} {r['test']}\n")
+    if t.failed:
+        # /run is cleared at restart; keep the last failing report for diagnostics.
+        os.makedirs("/var/lib/sgo", exist_ok=True)
+        with open("/var/lib/sgo/selftest-last-fail.json", "w") as f:
+            json.dump(report, f, indent=2)
     print(f"VERDICT: {verdict.upper()}")
     if t.failed and not args.no_lockdown:
         run([GUARD, "lockdown", "network isolation self-test failed"])

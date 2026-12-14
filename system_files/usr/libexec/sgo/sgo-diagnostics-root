@@ -8,6 +8,18 @@ mkdir -p /run/sgo
   echo; echo "### guard"; /usr/libexec/sgo/sgo-android-guard status 2>&1
   cat /run/sgo/connected-subnets 2>/dev/null
   echo; echo "### last self-test"; cat /run/sgo/selftest.txt 2>/dev/null
+  echo "-- failing checks in the last self-test (with details):"
+  python3 -c 'import json,sys
+for r in json.load(open(sys.argv[1]))["results"]:
+    if r["result"] != "pass": print(r["result"].upper(), r["test"], "|", r["detail"][:300])' /run/sgo/selftest.json 2>/dev/null
+  echo "-- last FAILED self-test kept across restarts:"
+  python3 -c 'import json,sys
+d=json.load(open(sys.argv[1])); print(d["time"])
+for r in d["results"]:
+    if r["result"] != "pass": print(r["result"].upper(), r["test"], "|", r["detail"][:300])' /var/lib/sgo/selftest-last-fail.json 2>/dev/null
+  cat /run/sgo/android-lockdown 2>/dev/null
+  echo "-- self-test and guard log (this start-up and the previous one):"
+  for b in -1 0; do journalctl -b "$b" -u sgo-android-selftest.service -u sgo-android-guard.service -u sgo-android-verify.service -u sgo-android-setup.service --no-pager -o short-monotonic 2>/dev/null | tail -n 60; done
   echo; echo "### failed units"; systemctl --failed --no-legend
   echo; echo "### boot time"; systemd-analyze 2>&1; systemd-analyze blame 2>/dev/null | head -n 15
   echo; echo "### kernel messages (hardware-related warnings)"

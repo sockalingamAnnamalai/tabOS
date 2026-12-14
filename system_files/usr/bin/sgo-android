@@ -150,6 +150,12 @@ security_check() {
     progress_open "Checking that Android can't reach your home network…" 0
     if ! systemctl start sgo-android-selftest.service; then
         progress_close
+        # Exit code 2: the check could not run (Android stopped or was not ready yet).
+        # That is not a security finding; nothing was locked down.
+        if [ "$(systemctl show -p ExecMainStatus --value sgo-android-selftest.service)" = 2 ]; then
+            dlg --error "Android stopped before the network security check could run.\n\nTap Android to try again."
+            return 1
+        fi
         waydroid session stop >/dev/null 2>&1
         dlg --error "Android was stopped for your safety.\n\nThe network security check failed, so Android could have reached devices on your home network.\n\nOpen \"Android network security\" to try a recovery, or restart the tablet."
         return 1

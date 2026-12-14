@@ -33,7 +33,7 @@ if [ "${ROOT_TRAN:-}" != usb ]; then
         fail "tabOS is not running from a USB drive, so it is already installed (or the drive could not be identified)."
     fi
 fi
-/usr/libexec/sgo/sgo-install-disks | cut -f1 | grep -qx "$disk" \
+grep -qx "$disk" <<<"$(/usr/libexec/sgo/sgo-install-disks | cut -f1)" \
     || fail "/dev/$disk is not an internal disk that can be installed to."
 
 # Battery: refuse below 30% unless charging (a power cut mid-install leaves the

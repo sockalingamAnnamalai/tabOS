@@ -20,7 +20,7 @@ progress_close() { [ -n "$PROG" ] && { # shellcheck disable=SC2086
     $QDBUS $PROG close >/dev/null 2>&1; }; PROG=""; }
 trap progress_close EXIT
 
-if systemctl list-units --state=activating,active --no-legend 'sgo-update@*' 'sgo-install@*' 2>/dev/null | grep -q .; then
+if [ -n "$(systemctl list-units --state=activating,active --no-legend 'sgo-update@*' 'sgo-install@*' 2>/dev/null)" ]; then
     dlg --sorry "An update or installation is already running."
     exit 1
 fi

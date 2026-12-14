@@ -47,8 +47,8 @@ installed() {
 setup_running() { systemctl is-active --quiet sgo-android-setup.service ||
                   [ "$(systemctl show -p ActiveState --value sgo-android-setup.service)" = activating ]; }
 container_running() { systemctl is-active --quiet waydroid-container.service; }
-session_running() { waydroid status 2>/dev/null | grep -q "Session:.*RUNNING"; }
-frozen_container() { waydroid status 2>/dev/null | grep -q "Container:.*FROZEN"; }
+session_running() { grep -q "Session:.*RUNNING" <<<"$(waydroid status 2>/dev/null)"; }
+frozen_container() { grep -q "Container:.*FROZEN" <<<"$(waydroid status 2>/dev/null)"; }
 booted() { [ "$(waydroid prop get sys.boot_completed 2>/dev/null | tr -d '[:space:]')" = 1 ]; }
 
 # Follow sgo-android-setup.service until DONE/FAILED. Starts it unless already running.
@@ -142,7 +142,7 @@ recent_selftest_pass() {
     # Valid for the whole time the Android container keeps running (once per
     # Android start); the guard re-checks the firewall rules every 3 minutes.
     local f="$RUN_DIR/selftest.txt" started
-    [ -f "$f" ] && head -n1 "$f" | grep -q '^PASS' || return 1
+    [ -f "$f" ] && grep -q '^PASS' <<<"$(head -n1 "$f")" || return 1
     started=$(systemctl show -p ActiveEnterTimestamp --value waydroid-container.service)
     [ -n "$started" ] || return 1
     [ "$(stat -c %Y "$f")" -ge "$(date -d "$started" +%s 2>/dev/null || echo 9999999999)" ]

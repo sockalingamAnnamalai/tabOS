@@ -30,7 +30,7 @@ sleep 25
   echo "first_login_log=$(tail -n 8 "$home/.config/sgo/first-login.log" 2>/dev/null | tr '\n' '|' | cut -c1-600)"
   echo "flatpak_user=$(grep -o '^\[remote "[^"]*"\]' "$home/.local/share/flatpak/repo/config" 2>&1 | tr '\n' ' ')"
   echo "flatpak_system=$(flatpak remotes --system --show-disabled --columns=name,options 2>&1 | tr '\n\t' '; ')"
-  echo "wifi_keep_timer=$(ls /etc/systemd/user/timers.target.wants/ 2>/dev/null | grep -c sgo-wifi-keep)"
+  echo "wifi_keep_timer=$([ -e /etc/systemd/user/timers.target.wants/sgo-wifi-keep.timer ] && echo 1 || echo 0)"
   echo "power_profile=$(powerprofilesctl get 2>&1) tuned=$(tuned-adm active 2>&1 | sed 's/.*: //')"
   echo "stop_timeout=$(systemctl show -p DefaultTimeoutStopUSec --value 2>&1)"
   echo "akonadi_installed=$(rpm -q akonadi-server >/dev/null 2>&1 && echo yes || echo no)"

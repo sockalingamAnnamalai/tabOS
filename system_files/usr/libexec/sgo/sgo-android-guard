@@ -62,7 +62,7 @@ rule_has() { # family pref word...  (ip prints selectors in its own order)
     line=$(ip "$fam" rule show pref "$pref")
     [ "$(printf '%s\n' "$line" | grep -c .)" -eq 1 ] || return 1
     for w in "$@"; do
-        printf '%s\n' "$line" | grep -qw -- "$w" || return 1
+        grep -qw -- "$w" <<<"$line" || return 1
     done
 }
 

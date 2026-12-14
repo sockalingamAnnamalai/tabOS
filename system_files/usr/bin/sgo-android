@@ -10,13 +10,12 @@
 #   not installed / download running -> show the download progress
 #   container stopped -> start it through sgo-android-setup.service (allowed without admin)
 #   session stopped -> start it and wait until Android has finished booting
-#   security self-test (skipped if one passed recently in this Android session)
+#   security self-test (once per Android start; usually already done at login)
 #   open the Android window; Android keeps running in the background afterwards
 set -uo pipefail
 RUN_DIR=/run/sgo
 TITLE="Android"
 BOOT_TIMEOUT=${SGO_ANDROID_BOOT_TIMEOUT:-900}   # seconds between "keep waiting?" questions while Android starts
-SELFTEST_MAX_AGE=1800                           # seconds a passing self-test stays valid
 
 dlg() { kdialog --title "$TITLE" "$@"; }
 QDBUS=$(command -v qdbus6 || command -v qdbus-qt6 || command -v qdbus || echo true)
@@ -140,9 +139,13 @@ start_session() {
 }
 
 recent_selftest_pass() {
-    local f="$RUN_DIR/selftest.txt"
+    # Valid for the whole time the Android container keeps running (once per
+    # Android start); the guard re-checks the firewall rules every 3 minutes.
+    local f="$RUN_DIR/selftest.txt" started
     [ -f "$f" ] && head -n1 "$f" | grep -q '^PASS' || return 1
-    [ $(( $(date +%s) - $(stat -c %Y "$f") )) -lt "$SELFTEST_MAX_AGE" ]
+    started=$(systemctl show -p ActiveEnterTimestamp --value waydroid-container.service)
+    [ -n "$started" ] || return 1
+    [ "$(stat -c %Y "$f")" -ge "$(date -d "$started" +%s 2>/dev/null || echo 9999999999)" ]
 }
 
 security_check() {

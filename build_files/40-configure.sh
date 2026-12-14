@@ -6,7 +6,7 @@ version="${1:?}" flavor="${2:?}" gitsha="${3:-unknown}"
 log "Checking our scripts parse"
 for f in /usr/libexec/sgo/sgo-android-guard /usr/libexec/sgo/sgo-android-setup /usr/libexec/sgo/sgo-grow-usb \
          /usr/libexec/sgo/sgo-vm-report /usr/libexec/sgo/sgo-first-login /usr/libexec/sgo/sgo-android-apps /usr/libexec/sgo/sgo-diagnostics-root \
-         /usr/libexec/sgo/sgo-install-root /usr/libexec/sgo/sgo-install-disks /usr/libexec/sgo/sgo-focus /usr/libexec/sgo/sgo-update-root /usr/libexec/sgo/sgo-pin-root /usr/libexec/sgo/sgo-lock-on-start /usr/libexec/sgo/sgo-wifi-keep /usr/bin/sgo-update /usr/bin/sgo-pin /usr/bin/sgo-install /usr/bin/sgo-focus-mode /usr/bin/sgo-android /usr/bin/sgo-diagnostics; do
+         /usr/libexec/sgo/sgo-install-root /usr/libexec/sgo/sgo-install-disks /usr/libexec/sgo/sgo-focus /usr/libexec/sgo/sgo-update-root /usr/libexec/sgo/sgo-pin-root /usr/libexec/sgo/sgo-lock-on-start /usr/libexec/sgo/sgo-wifi-keep /usr/libexec/sgo/sgo-android-warm /usr/bin/sgo-update /usr/bin/sgo-pin /usr/bin/sgo-install /usr/bin/sgo-focus-mode /usr/bin/sgo-android /usr/bin/sgo-diagnostics; do
     bash -n "$f" || die "syntax error in $f"
 done
 python3 -m py_compile /usr/libexec/sgo/sgo-android-selftest || die "syntax error in selftest"
@@ -27,7 +27,7 @@ systemctl enable sgo-firewall.service sgo-android-guard.service sgo-grow-usb.ser
 # Fedora's boot service adds system-wide Flatpak sources; installing from them needs
 # an admin password that tabOS does not have. Apps come from per-user Flathub instead.
 systemctl mask flatpak-add-fedora-repos.service >/dev/null 2>&1 && log "masked flatpak-add-fedora-repos.service"
-systemctl --global enable sgo-android-alert.path sgo-android-apps.path sgo-wifi-keep.timer
+systemctl --global enable sgo-android-alert.path sgo-android-apps.path sgo-wifi-keep.timer sgo-android-warm.service
 # ModemManager: the Surface Go 64 GB has no mobile modem. cups-browsed: hunts for
 # network printers in the background (printing still works when set up by hand).
 for u in firewalld.service NetworkManager-wait-online.service avahi-daemon.service avahi-daemon.socket sshd.service waydroid-container.service \

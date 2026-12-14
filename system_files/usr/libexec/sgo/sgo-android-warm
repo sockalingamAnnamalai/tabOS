@@ -1,0 +1,72 @@
+#!/usr/bin/bash
+# Start Android in the background after login so apps open quickly (runs as
+# the tablet user). Order: wait for Wi-Fi (up to 2 min) -> start the container
+# through sgo-android-setup.service (re-checks isolation first) -> boot the
+# Android session without a window -> run the network security self-test ->
+# pause Android. Opening an Android app resumes it.
+# Does nothing if Android isn't set up (never downloads at login) or its network
+# is locked down. Never shows a window; a failing self-test locks Android's
+# network down and the usual "Android network" alert appears.
+set -uo pipefail
+RUN_DIR=/run/sgo
+LOG="$HOME/.cache/sgo/android-warm.log"
+mkdir -p "${LOG%/*}"
+exec >>"$LOG" 2>&1
+echo "== $(date -Is) android warm start"
+
+installed() { [ -f /var/lib/waydroid/waydroid.cfg ] && [ -s /var/lib/waydroid/images/system.img ] && [ -s /var/lib/waydroid/images/vendor.img ]; }
+container_running() { systemctl is-active --quiet waydroid-container.service; }
+session_running() { waydroid status 2>/dev/null | grep -q "Session:.*RUNNING"; }
+frozen() { waydroid status 2>/dev/null | grep -q "Container:.*FROZEN"; }
+booted() { [ "$(waydroid prop get sys.boot_completed 2>/dev/null | tr -d '[:space:]')" = 1 ]; }
+cm() { gdbus call --system --dest id.waydro.Container --object-path /ContainerManager \
+           --method "id.waydro.ContainerManager.$1" >/dev/null 2>&1; }
+
+installed || { echo "Android not set up: nothing to do"; exit 0; }
+[ -f "$RUN_DIR/android-lockdown" ] && { echo "network locked down: not starting"; exit 0; }
+
+# Give the home screen a moment to settle before the heavy work starts.
+sleep 45
+
+# Let Wi-Fi connect first, so the security check covers the home network.
+for _ in $(seq 1 24); do
+    [ "$(nmcli -t networking connectivity 2>/dev/null)" = full ] && break
+    sleep 5
+done
+echo "connectivity: $(nmcli -t networking connectivity 2>/dev/null)"
+
+if ! container_running; then
+    systemctl start sgo-android-setup.service || { echo "container did not start: $(cat "$RUN_DIR/android-setup.status" 2>/dev/null)"; exit 1; }
+fi
+
+if ! session_running; then
+    # Its own unit, so it keeps running after this one-shot job finishes.
+    systemd-run --user --quiet --collect --unit=sgo-android-session waydroid session start \
+        || (setsid waydroid session start >/dev/null 2>&1 &)
+fi
+# Boot (up to 20 min). Android pauses itself when it has no window; keep it
+# running until it has finished booting.
+start=$(date +%s); dead=0
+until booted; do
+    if session_running; then
+        dead=0
+        frozen && cm Unfreeze
+    else
+        dead=$((dead + 5)); [ "$dead" -ge 60 ] && { echo "session stopped while booting"; exit 1; }
+    fi
+    [ $(( $(date +%s) - start )) -ge 1200 ] && { echo "still booting after 20 min; leaving it"; exit 1; }
+    sleep 5
+done
+echo "booted in $(( $(date +%s) - start )) s"
+waydroid prop set persist.waydroid.multi_windows true >/dev/null 2>&1 || true
+
+if systemctl start sgo-android-selftest.service; then
+    echo "security check: $(head -n1 "$RUN_DIR/selftest.txt" 2>/dev/null)"
+else
+    echo "security check failed or could not run: $(head -n1 "$RUN_DIR/selftest.txt" 2>/dev/null)"
+    waydroid session stop >/dev/null 2>&1
+    exit 1
+fi
+# Pause until an app is opened (saves battery; memory stays in use).
+cm Freeze && echo "paused; ready"
+exit 0

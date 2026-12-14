@@ -47,6 +47,9 @@ for r in d["results"]:
   case "$sb" in 1) echo "secure boot: on" ;; 0) echo "secure boot: off" ;; *) echo "secure boot: unknown (no UEFI variable)" ;; esac
   bootc status 2>&1 | head -n 30
   tail -n 40 /var/log/sgo-update.log 2>/dev/null
+  echo "--- update hand-over at the last shutdown (ostree-finalize-staged)"
+  journalctl -b -1 -u ostree-finalize-staged.service -u ostree-finalize-staged-hold.service --no-pager -o short-monotonic 2>&1 | tail -n 30
+  df -h /boot /sysroot 2>&1
   echo "screen lock PIN: $(SGO_PIN_UID=1000 /usr/libexec/sgo/sgo-pin-root status 2>/dev/null)"
   echo; echo "### last shutdown (end of the previous start)"
   journalctl -b -1 -n 80 --no-pager -o short-monotonic 2>&1 | tail -n 80

@@ -42,6 +42,18 @@ if [ ! -f "$state/look-v1" ] && [ -n "$KW" ]; then
     touch "$state/look-v1"; echo "look: applied"
 fi
 
+# 1b. Flathub for this user's own apps (Discover installs there; no admin password
+# needed). Every login, so a removed source comes back; no network needed.
+if command -v flatpak >/dev/null && [ -f /usr/share/sgo/flathub.flatpakrepo ]; then
+    if flatpak remotes --user --columns=name 2>/dev/null | grep -qx flathub; then
+        echo "flathub (user): present"
+    elif flatpak remote-add --user --if-not-exists flathub /usr/share/sgo/flathub.flatpakrepo; then
+        echo "flathub (user): added"
+    else
+        echo "flathub (user): could not add (will retry next login)"
+    fi
+fi
+
 # 2. Wallpaper.
 if [ ! -f "$state/first-login-done" ]; then
     if plasma-apply-wallpaperimage /usr/share/wallpapers/SGO-Aurora >/dev/null 2>&1 ||

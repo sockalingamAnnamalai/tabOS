@@ -174,6 +174,8 @@ jobs:
           grep -qE '^cmdline=.* quiet' vm-report.txt || echo "::warning::boot options lack 'quiet': the boot screen will show text"
           grep -q '^wallpaper=.*SGO-Aurora' vm-report.txt || echo "::warning::the Aurora wallpaper was not applied"
           grep -q '^taskswitcher_auto=true' vm-report.txt || { echo "::error::the app switcher (swipe up from the bottom) did not load"; exit 1; }
+          grep -q '^flatpak_user=.*remote "flathub"' vm-report.txt || { echo "::error::Flathub was not added for the tablet user (Flatpak apps could not be installed)"; exit 1; }
+          if grep '^flatpak_system=' vm-report.txt | cut -d= -f2- | tr ';' '\n' | grep -E '^fedora' | grep -qv disabled; then echo "::warning::a system-wide Fedora Flatpak source is still enabled (Discover would ask for a password)"; fi
           grep -q '^focus_script_loaded=true' vm-report.txt || echo "::warning::focus mode KWin script not loaded"
           grep -qE '^focus_status=.*kwrite[^;]* cpu=1000' vm-report.txt || echo "::warning::focus mode did not prioritise the app in front"
           grep -qE '^focus_direct=.*kwrite[^;]* cpu=1000' vm-report.txt || echo "::warning::focus priority helper did not work when called directly"

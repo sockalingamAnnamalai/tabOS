@@ -1,0 +1,14 @@
+[Unit]
+Description=Flatpak: hide Fedora's system-wide app sources (they need an admin password)
+# tabOS has no admin account, so installs from system-wide sources could never be
+# approved. Apps install per user from Flathub instead (see sgo-first-login).
+# Disabling is reversible (flatpak remote-modify --system --enable NAME).
+After=local-fs.target
+ConditionPathExists=/var/lib/flatpak/repo/config
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash -c 'for r in fedora fedora-testing; do if flatpak remotes --system --columns=name | grep -qx "$$r"; then flatpak remote-modify --system --disable "$$r" && echo "disabled system remote $$r"; fi; done'
+
+[Install]
+WantedBy=multi-user.target

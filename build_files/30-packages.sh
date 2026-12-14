@@ -51,6 +51,20 @@ if [ -n "$kc" ]; then
     [ "$removed" -le 12 ] || die "removing KDE Connect took $removed packages with it; check dependencies"
 fi
 ! rpm -qa | grep -qiE '^kde-?connect' || die "KDE Connect still installed"
+
+# Flatpak apps install into the tablet user's own account (no admin account exists,
+# so system-wide installs could never be approved). Fedora's system-wide Flathub
+# entry only made Discover ask for a password, so it goes; Flathub is added per
+# user at login by sgo-first-login from the copy saved here.
+log "Flatpak: per-user Flathub"
+if rpm -q fedora-flathub-remote >/dev/null 2>&1; then
+    dnf -y remove fedora-flathub-remote || die "could not remove fedora-flathub-remote"
+fi
+curl -fsSL --retry 3 -o /usr/share/sgo/flathub.flatpakrepo https://dl.flathub.org/repo/flathub.flatpakrepo \
+    || die "could not download the Flathub repository file"
+grep -qx 'Url=https://dl.flathub.org/repo/' /usr/share/sgo/flathub.flatpakrepo || die "Flathub file: unexpected Url"
+grep -q '^GPGKey=.\{500,\}' /usr/share/sgo/flathub.flatpakrepo || die "Flathub file: no signing key"
+chmod 0644 /usr/share/sgo/flathub.flatpakrepo
 require_rpm plasma-workspace plasma-mobile
 require_rpm plasma-mobile plasma-keyboard iio-sensor-proxy waydroid thermald \
             cloud-utils-growpart kdialog nftables python3 lxc dnsmasq \

@@ -23,7 +23,10 @@ else
 fi
 
 log "Services"
-systemctl enable sgo-firewall.service sgo-android-guard.service sgo-grow-usb.service sgo-vm-report.service thermald.service
+systemctl enable sgo-firewall.service sgo-android-guard.service sgo-grow-usb.service sgo-vm-report.service thermald.service sgo-flatpak-tidy.service
+# Fedora's boot service adds system-wide Flatpak sources; installing from them needs
+# an admin password that tabOS does not have. Apps come from per-user Flathub instead.
+systemctl mask flatpak-add-fedora-repos.service >/dev/null 2>&1 && log "masked flatpak-add-fedora-repos.service"
 systemctl --global enable sgo-android-alert.path sgo-android-apps.path
 # ModemManager: the Surface Go 64 GB has no mobile modem. cups-browsed: hunts for
 # network printers in the background (printing still works when set up by hand).

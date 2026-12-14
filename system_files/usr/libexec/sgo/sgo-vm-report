@@ -28,6 +28,8 @@ sleep 25
   echo "windows=$(pgrep -u tablet -a -f 'plasma-welcome|plasma-mobile-initial-start|plasma-setup' | awk '{print $2}' | tr '\n' ' ')"
   echo "first_login_markers=$(ls "$home/.config/sgo" 2>/dev/null | tr '\n' ' ')"
   echo "first_login_log=$(tail -n 8 "$home/.config/sgo/first-login.log" 2>/dev/null | tr '\n' '|' | cut -c1-600)"
+  echo "flatpak_user=$(grep -o '^\[remote "[^"]*"\]' "$home/.local/share/flatpak/repo/config" 2>&1 | tr '\n' ' ')"
+  echo "flatpak_system=$(flatpak remotes --system --show-disabled --columns=name,options 2>&1 | tr '\n\t' '; ')"
   echo "icons_user=$(grep -A3 '^\[Icons\]' "$home/.config/kdeglobals" 2>/dev/null | grep '^Theme=' | cut -d= -f2)"
   echo "icons_mobile_default=$(grep -A3 '^\[Icons\]' "$home/.config/plasma-mobile/kdeglobals" 2>/dev/null | grep '^Theme=' | cut -d= -f2)"
   f="$home/.config/plasma-org.kde.plasma.mobileshell-appletsrc"

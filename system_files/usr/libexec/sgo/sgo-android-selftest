@@ -88,6 +88,16 @@ def android_prefix():
     return ["nsenter", "-t", pid, "-n"]
 
 
+def host_route(host):
+    """True if the tablet itself has a route to host (outside Android)."""
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return True
+    r = run(["ip", "route", "get", host])
+    return r.returncode == 0 and "unreachable" not in r.stdout
+
+
 def counters():
     """Sum nftables counters per rule comment in the isolation table."""
     r = run(["nft", "-j", "list", "table", "inet", "sgo_android"])
@@ -143,12 +153,16 @@ class Test:
         leaked = leak_total(after)
         # A probe Android cannot even send (no route inside Android, e.g. no IPv6)
         # never reaches the tablet; that is blocked at the source.
-        no_route = counted == 0 and "Network is unreachable" in out
+        # The same holds when the tablet itself has no route there (e.g. Wi-Fi not
+        # connected yet): the packet is refused at routing, before the firewall sees it.
+        no_route = counted == 0 and leaked == 0 and (
+            "Network is unreachable" in out or
+            (("No route to host" in out or "unreachable" in out.lower()) and not host_route(host)))
         if mode == "tcp":
             ok = not out.startswith("CONNECTED") and (counted > 0 or no_route) and leaked == 0
         else:  # datagrams: sending may succeed locally; the firewall must catch them
             ok = (counted > 0 or no_route) and leaked == 0
-        note = " (no route inside Android)" if no_route else ""
+        note = " (no route: blocked before the firewall)" if no_route else ""
         self.record(name, ok, f"probe={out!r} firewall_counted={counted} leaks_total={leaked}{note}", "negative")
 
 

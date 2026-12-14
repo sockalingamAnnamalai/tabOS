@@ -1,0 +1,7 @@
+[Unit]
+Description=Keep Wi-Fi passwords across restarts (move them out of the locked wallet)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/sgo/sgo-wifi-keep
+Nice=10

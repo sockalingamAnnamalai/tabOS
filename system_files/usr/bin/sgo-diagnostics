@@ -25,6 +25,11 @@ sec() { echo; echo "### $*"; }
   sec "focus mode"; kreadconfig6 --file kwinrc --group Plugins --key sgo-focusEnabled --default true; /usr/libexec/sgo/sgo-focus status 2>&1
   sec "memory"; free -m; swapon --show; zramctl 2>/dev/null
   sec "biggest memory users (program names only)"; ps -eo rss=,comm= --sort=-rss 2>/dev/null | head -n 25 | awk '{printf "%6d MB  %s\n", $1/1024, $2}'
+  sec "Wi-Fi password storage (no passwords shown; 0 = kept by the system, 1 = wallet)"
+  nmcli -t -f NAME,TYPE connection show 2>/dev/null | awk -F: '$2=="802-11-wireless"{print $1}' | while read -r n; do
+    i=$((${i:-0} + 1)); echo "Wi-Fi network $i: $(nmcli -g 802-11-wireless-security.psk-flags connection show "$n" 2>/dev/null)"
+  done
+  journalctl --user -u sgo-wifi-keep.service --no-pager -n 10 -o cat 2>/dev/null
   sec "programs started at login"; systemctl --user list-units --no-legend --plain 'app-*' 2>/dev/null | awk '{print $1}'
   sec "storage"; df -h -x tmpfs -x devtmpfs; lsblk -o NAME,SIZE,TYPE,TRAN,FSTYPE,MOUNTPOINTS
   sec "services"; systemctl --failed --no-legend

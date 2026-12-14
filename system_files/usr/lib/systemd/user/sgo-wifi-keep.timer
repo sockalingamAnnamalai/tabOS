@@ -1,0 +1,11 @@
+[Unit]
+Description=Keep Wi-Fi passwords across restarts
+
+[Timer]
+# Shortly after login, then regularly (catches networks joined during the session).
+OnStartupSec=2min
+OnUnitActiveSec=10min
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,28 @@
+#!/usr/bin/bash
+# Keep Wi-Fi passwords across restarts (runs as the tablet user).
+# Plasma Mobile's Wi-Fi settings save the password in KDE Wallet ("agent-owned").
+# The tablet logs in automatically without a password, so the wallet is locked
+# after every restart and Wi-Fi asks for the password again. This moves each
+# saved Wi-Fi password into NetworkManager's own settings (a file only the
+# system can read, the Fedora default), so Wi-Fi connects at start-up.
+# Asks for nothing and shows nothing: secrets are read only from storage.
+set -u
+command -v nmcli >/dev/null || exit 0
+nmcli -t -f UUID,TYPE connection show 2>/dev/null | while IFS=: read -r uuid type; do
+    [ "$type" = 802-11-wireless ] || continue
+    flags=$(nmcli -g 802-11-wireless-security.psk-flags connection show "$uuid" 2>/dev/null)
+    # 1 = "agent-owned" (wallet); 0 = stored by NetworkManager; anything else: leave it.
+    case "$flags" in 1|"1 (agent-owned)") ;; *) continue ;; esac
+    psk=$(nmcli --escape no -s -g 802-11-wireless-security.psk connection show "$uuid" 2>/dev/null)
+    if [ -z "$psk" ]; then
+        echo "wifi $uuid: password not available yet (connect once; retried later)"
+        continue
+    fi
+    if nmcli connection modify "$uuid" 802-11-wireless-security.psk-flags 0 \
+           802-11-wireless-security.psk "$psk" 2>/dev/null; then
+        echo "wifi $uuid: password kept for start-up"
+    else
+        echo "wifi $uuid: could not store the password"
+    fi
+done
+exit 0

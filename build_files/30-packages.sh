@@ -126,6 +126,8 @@ curl -fsSL --retry 3 -o /tmp/plezy.rpm \
     "https://github.com/edde746/plezy/releases/download/$PLEZY_VERSION/plezy-linux-x64.rpm" \
     || die "could not download Plezy"
 echo "$PLEZY_SHA256  /tmp/plezy.rpm" | sha256sum -c - || die "Plezy checksum mismatch"
+# /opt is a link to /var/opt, which does not exist yet while the image is built.
+mkdir -p "$(readlink -f /opt)"
 dnf -y install /tmp/plezy.rpm || die "could not install Plezy"
 rm -f /tmp/plezy.rpm
 src=$(readlink -f /opt)/plezy

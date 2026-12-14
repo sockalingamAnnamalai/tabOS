@@ -180,10 +180,9 @@ jobs:
           grep -qE '^cmdline=.* quiet' vm-report.txt || echo "::warning::boot options lack 'quiet': the boot screen will show text"
           grep -q '^wallpaper=.*SGO-Aurora' vm-report.txt || echo "::warning::the Aurora wallpaper was not applied"
           grep -q '^taskswitcher_auto=true' vm-report.txt || { echo "::error::the app switcher (swipe up from the bottom) did not load"; exit 1; }
-          grep -q '^app_plasmatube=running' vm-report.txt || { echo "::error::PlasmaTube (YouTube) did not start: $(grep '^app_logs=' vm-report.txt)"; exit 1; }
+          grep -q '^app_youtube=running' vm-report.txt || { echo "::error::the YouTube app (Chromium) did not start: $(grep '^app_logs=' vm-report.txt)"; exit 1; }
           grep -q '^app_plezy=running' vm-report.txt || { echo "::error::Plezy (Plex) did not start: $(grep -E '^(app_logs|plezy_missing_libs)=' vm-report.txt)"; exit 1; }
           grep -q '^plezy_missing_libs=0' vm-report.txt || echo "::warning::Plezy is missing libraries: $(grep '^plezy_missing_libs=' vm-report.txt)"
-          grep -q '^android_warm=.*Android not set up: nothing to do' vm-report.txt || { echo "::error::the background Android start did not run at login"; exit 1; }
           grep -q '^wifi_keep_timer=1' vm-report.txt || { echo "::error::the Wi-Fi password keeper is not enabled"; exit 1; }
           grep -q '^flatpak_user=.*remote "flathub"' vm-report.txt || { echo "::error::Flathub was not added for the tablet user (Flatpak apps could not be installed)"; exit 1; }
           if grep '^flatpak_system=' vm-report.txt | cut -d= -f2- | tr ';' '\n' | grep -E '^fedora' | grep -qv disabled; then echo "::warning::a system-wide Fedora Flatpak source is still enabled (Discover would ask for a password)"; fi

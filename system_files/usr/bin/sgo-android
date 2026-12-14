@@ -10,7 +10,7 @@
 #   not installed / download running -> show the download progress
 #   container stopped -> start it through sgo-android-setup.service (allowed without admin)
 #   session stopped -> start it and wait until Android has finished booting
-#   security self-test (once per Android start; usually already done at login)
+#   security self-test (once per Android start)
 #   open the Android window; Android keeps running in the background afterwards
 set -uo pipefail
 RUN_DIR=/run/sgo

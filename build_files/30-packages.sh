@@ -24,8 +24,7 @@ PACKAGES=(
   koko                   # photos
   okular                 # PDF and document viewer (has a touch mode)
   elisa-player           # music
-  plasmatube             # YouTube (KDE app for phones and tablets; plays with mpv + yt-dlp)
-  yt-dlp                 # video address extractor PlasmaTube plays through
+  chromium               # engine for the YouTube app window (YouTube's own touch site, hardware video decoding)
 )
 
 pkg_install "${PACKAGES[@]}"
@@ -71,6 +70,11 @@ if [ -n "$pim" ]; then
     fi
 fi
 
+# YouTube app: Chromium must be where the launcher expects it.
+command -v chromium-browser >/dev/null || die "chromium-browser missing (YouTube app)"
+ls /usr/share/icons/Papirus/*/apps/youtube.svg >/dev/null 2>&1 \
+    || sed -i 's/^Icon=youtube$/Icon=multimedia-video-player/' /usr/share/applications/sgo-youtube.desktop
+
 # Video: HuC firmware for the HD 615 (loaded via i915.enable_guc=2 in kargs.d).
 ls /usr/lib/firmware/i915/kbl_huc* >/dev/null 2>&1 || die "Intel HuC video firmware (kbl_huc) missing"
 # Speed: tuned's power profiles (full speed while charging, /etc/tuned/ppd.conf).
@@ -93,7 +97,7 @@ require_rpm plasma-workspace plasma-mobile
 require_rpm plasma-mobile plasma-keyboard iio-sensor-proxy waydroid thermald \
             cloud-utils-growpart kdialog nftables python3 lxc dnsmasq \
             rsms-inter-fonts papirus-icon-theme swayidle \
-            plasma-settings kclock kweather kalk koko okular elisa-player plasmatube yt-dlp
+            plasma-settings kclock kweather kalk koko okular elisa-player chromium
 
 [ -f /usr/share/wayland-sessions/plasma-mobile.desktop ] || die "Plasma Mobile session file missing"
 command -v plasmawindowed >/dev/null || die "plasmawindowed missing (needed by the ambient screen)"

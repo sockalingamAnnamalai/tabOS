@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=YouTube
+Comment=Watch YouTube (YouTube's touch site in its own window)
+Exec=/usr/bin/sgo-youtube
+Icon=youtube
+Terminal=false
+Categories=AudioVideo;Video;
+StartupWMClass=sgo-youtube

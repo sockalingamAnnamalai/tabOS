@@ -30,7 +30,6 @@ sleep 25
   echo "first_login_log=$(tail -n 8 "$home/.config/sgo/first-login.log" 2>/dev/null | tr '\n' '|' | cut -c1-600)"
   echo "flatpak_user=$(grep -o '^\[remote "[^"]*"\]' "$home/.local/share/flatpak/repo/config" 2>&1 | tr '\n' ' ')"
   echo "flatpak_system=$(flatpak remotes --system --show-disabled --columns=name,options 2>&1 | tr '\n\t' '; ')"
-  echo "android_warm=$(tail -n 3 "$home/.cache/sgo/android-warm.log" 2>/dev/null | tr '\n' '|')"
   echo "wifi_keep_timer=$(ls /etc/systemd/user/timers.target.wants/ 2>/dev/null | grep -c sgo-wifi-keep)"
   echo "power_profile=$(powerprofilesctl get 2>&1) tuned=$(tuned-adm active 2>&1 | sed 's/.*: //')"
   echo "stop_timeout=$(systemctl show -p DefaultTimeoutStopUSec --value 2>&1)"
@@ -119,20 +118,19 @@ sleep 30
     echo "SGO-FOCUS-END"
 } >> "$out" 2>&1
 
-# CI only: the YouTube and Plex apps start and keep running (no account, no video).
+# CI only: the YouTube app (Chromium window) and Plex app start and keep running (no account, no video).
 {
     appenv="-E WAYLAND_DISPLAY=${wl:-wayland-0} -E QT_QPA_PLATFORM=wayland -E GDK_BACKEND=wayland"
     echo "plezy_missing_libs=$(LD_LIBRARY_PATH=/usr/lib/plezy/lib ldd /usr/lib/plezy/plezy 2>&1 | grep -c 'not found')"
     # shellcheck disable=SC2086
-    as_tablet systemd-run --user -q -u app-org.kde.plasmatube-ci $appenv plasmatube >/tmp/app-plasmatube.log 2>&1
+    as_tablet systemd-run --user -q -u app-sgo-youtube-ci $appenv sgo-youtube >/tmp/app-youtube.log 2>&1
     # shellcheck disable=SC2086
     as_tablet systemd-run --user -q -u app-com.edde746.plezy-ci $appenv plezy >/tmp/app-plezy.log 2>&1
     sleep 25
-    for a in plasmatube plezy; do
-        echo "app_${a}=$(pgrep -u tablet -f "$a" >/dev/null && echo running || echo stopped)"
-    done
-    echo "app_logs=$(journalctl -b --no-pager -o cat _UID="$uid" 2>/dev/null | grep -iE 'plasmatube|plezy' | tail -n 6 | tr '\n' ';' | cut -c1-600)"
-    as_tablet systemctl --user stop app-org.kde.plasmatube-ci.service app-com.edde746.plezy-ci.service >/dev/null 2>&1
+    echo "app_youtube=$(pgrep -u tablet -f -- "--class=sgo-youtube" >/dev/null && echo running || echo stopped)"
+    echo "app_plezy=$(pgrep -u tablet -f plezy >/dev/null && echo running || echo stopped)"
+    echo "app_logs=$(journalctl -b --no-pager -o cat _UID="$uid" 2>/dev/null | grep -iE 'chromium|youtube|plezy' | tail -n 6 | tr '\n' ';' | cut -c1-600)"
+    as_tablet systemctl --user stop app-sgo-youtube-ci.service app-com.edde746.plezy-ci.service >/dev/null 2>&1
     echo "SGO-APPS-END"
 } >> "$out" 2>&1
 

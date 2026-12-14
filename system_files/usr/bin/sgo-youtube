@@ -1,0 +1,18 @@
+#!/usr/bin/bash
+# YouTube as an app: YouTube's own touch (tablet) site in a Chromium window
+# without browser bars. Its own profile, so it is separate from any browsing.
+# Chromium identifies as an Android tablet so YouTube serves its touch layout
+# (big buttons, swipe lists); video is decoded by the graphics chip (VA-API).
+set -u
+ver=$(chromium-browser --version 2>/dev/null | grep -oE '[0-9]+\.[0-9.]+' | head -n1)
+ua="Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${ver:-140.0.0.0} Safari/537.36"
+exec chromium-browser \
+    --app=https://m.youtube.com/ \
+    --user-data-dir="${XDG_CONFIG_HOME:-$HOME/.config}/sgo-youtube" \
+    --class=sgo-youtube \
+    --user-agent="$ua" \
+    --no-first-run --no-default-browser-check \
+    --enable-features=AcceleratedVideoDecodeLinuxGL,VaapiVideoDecoder,VaapiVideoDecodeLinuxGL \
+    --disable-features=Translate \
+    --renderer-process-limit=2 \
+    "$@"

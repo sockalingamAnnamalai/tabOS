@@ -11,7 +11,7 @@
     "wallpaperBlurEffect": 1
   },
   "dock": [
-    "org.kde.plasmatube.desktop",
+    "sgo-youtube.desktop",
     "com.edde746.plezy.desktop",
     "org.mozilla.firefox.desktop",
     "sgo-android.desktop",

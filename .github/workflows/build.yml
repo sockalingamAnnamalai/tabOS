@@ -45,7 +45,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install test tools
-        run: sudo apt-get update -q && sudo apt-get install -y -q shellcheck nftables iproute2 python3 curl
+        run: sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/microsoft*.sources && sudo apt-get update -q && sudo apt-get install -y -q shellcheck nftables iproute2 python3 curl
       - name: Static checks (lint, firewall syntax)
         run: sudo bash tests/static/lint.sh
       - name: Android network isolation lab
@@ -92,7 +92,7 @@ jobs:
           df -h /
 
       - name: Install build tools
-        run: sudo apt-get update -q && sudo apt-get install -y -q podman skopeo bmap-tools qemu-system-x86 ovmf xz-utils gdisk mtools
+        run: sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/microsoft*.sources && sudo apt-get update -q && sudo apt-get install -y -q podman skopeo bmap-tools qemu-system-x86 ovmf xz-utils gdisk mtools
 
       - name: Build OS image
         run: |

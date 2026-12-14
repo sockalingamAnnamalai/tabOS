@@ -141,10 +141,21 @@ apply)
     got=$(sha256sum "$WORK/update.ociarchive" | awk '{print $1}')
     [ "$got" = "$want" ] || fail "The update file is damaged (checksum does not match). Copy it to the stick again. Nothing was changed."
     echo "signature: valid (tabOS build on GitHub)"
+    # bootc only looks at the file's path: if it is the same path as the
+    # running version's, it says "Image specification is unchanged" and
+    # installs nothing. Give every update file its own path.
+    img="$WORK/tabos-update-$ver-${want:0:12}.ociarchive"
+    mv "$WORK/update.ociarchive" "$img" || fail "Could not prepare the update file. Nothing was changed."
 
     step 3 "Installing the new version next to the current one"
-    bootc switch --transport oci-archive "$WORK/update.ociarchive" \
+    bootc switch --transport oci-archive "$img" \
         || fail "Installing the update failed. Nothing was changed; tabOS $current keeps running."
+    # Don't report success unless a new version is really waiting for the restart.
+    staged=$(bootc status --format json 2>/dev/null | python3 -Ic 'import json,sys; print("yes" if (json.load(sys.stdin).get("status") or {}).get("staged") else "no")' 2>/dev/null)
+    if [ "$staged" != yes ]; then
+        bootc status 2>&1 | head -n 20
+        fail "The update was checked but tabOS did not prepare it for the next restart (this exact update may already be running). Nothing was changed."
+    fi
 
     step 4 "Cleaning up"
     rm -rf "$WORK"

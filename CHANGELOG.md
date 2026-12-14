@@ -10,6 +10,7 @@
 - `tools/mac/copy-update.sh` copies an update download onto an ExFAT stick and checks the copy.
 
 **Fixes:**
+- **Updates did nothing after the first one**: the tablet copied every update file to the same path, and `bootc switch` to an unchanged path installs nothing ("Image specification is unchanged") while the app reported success. Each update file now gets its own path, and the update only reports success when a new version is really waiting for the restart. CI fails if bootc skips the update.
 - Swipe up from the bottom edge (app switcher, home) works again. Fedora's Plasma Mobile 6.8.4 app switcher used QML that Fedora's Qt 6.12 refuses, so it never loaded; the build now fixes those three lines, and CI requires the switcher to load.
 - Focus mode now actually changes priorities (a pattern bug meant no app was ever recognised). Confirmed in CI: front app 1000, app behind 1.
 - The install and update apps no longer report "stopped unexpectedly" after a minute while still working.

@@ -296,6 +296,7 @@ jobs:
           if [ -n "$upd_args" ]; then
             grep -q 'SGO-UPDATE-END rc=0' vm-update.txt || { echo "::error::the update from a USB file failed"; exit 1; }
             grep -q '^signature: valid' vm-update.txt || { echo "::error::update signature was not checked"; exit 1; }
+            ! grep -q 'Image specification is unchanged' vm-update.txt || { echo "::error::bootc did not install the update (same file path as the running version)"; exit 1; }
             awk '/SGO-REPORT-BEGIN/{n++} n==2' $r > vm-report-updated.txt
             grep -q SGO-REPORT-END vm-report-updated.txt || { echo "::error::the system did not start again after the update"; exit 1; }
             grep -q '^booted_image=oci-archive ' vm-report-updated.txt || { echo "::error::the system did not start the updated version"; exit 1; }
